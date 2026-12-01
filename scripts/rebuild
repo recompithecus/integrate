@@ -21,6 +21,7 @@ use std::process::{Command, ExitCode, Output, Stdio};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Heads = BTreeMap<String, String>;
 const META: &str = "meta/rerere";
+const BASE_CONFIG: &str = "meta/upstream-base";
 const INTEGRATION: &str = "integration";
 const MARKER: &str = "\n\nfork-integration-v3\n";
 
@@ -86,6 +87,8 @@ struct Report {
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct Inputs {
     base: String,
+    #[serde(default)]
+    base_branch: String,
     heads: Heads,
     cache_tree: String,
     #[serde(default)]
@@ -514,6 +517,24 @@ fn finalize(git: &Git, snapshot: &Snapshot, page: &Value) -> Result<String> {
     )?)
 }
 
+fn upstream_base(git: &Git, heads: &Heads, upstream: &Repo) -> Result<String> {
+    let Some(meta) = heads.get(BASE_CONFIG) else {
+        return Ok(upstream.default_branch.clone());
+    };
+    let entry = git.get(&["ls-tree", meta, "--", "branch"])?;
+    let blob = entry.strip_prefix("100644 blob ")
+        .and_then(|entry| entry.strip_suffix("\tbranch"))
+        .ok_or("meta/upstream-base must contain a plain file named branch")?;
+    let branch = String::from_utf8(git.bytes(&["cat-file", "blob", blob], None, None)?)?;
+    let branch = branch.trim_end_matches(['\r', '\n']);
+    if branch.is_empty() || branch.starts_with('-') || !git.invoke(
+        &["check-ref-format", &format!("refs/heads/{branch}")], None, None,
+    )?.status.success() {
+        return Err("meta/upstream-base:branch must name one upstream branch".into());
+    }
+    Ok(branch.into())
+}
+
 fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integration_only: bool) -> Result<Report> {
     let url = format!("https://github.com/{}.git", fork.repo.full_name);
     let source = format!("https://github.com/{}.git", upstream.full_name);
@@ -525,14 +546,6 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
         &url,
         "+refs/heads/*:refs/remotes/fork/*",
     ])?;
-    git.git(&[
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        &source,
-        &format!("refs/heads/{}", upstream.default_branch),
-    ])?;
-    let base = git.get(&["rev-parse", "FETCH_HEAD"])?;
     let all_heads: Heads = git
         .get(&[
             "for-each-ref",
@@ -543,6 +556,15 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
         .filter_map(|s| s.split_once(' '))
         .map(|(r, s)| (r.into(), s.into()))
         .collect();
+    let base_branch = upstream_base(git, &all_heads, upstream)?;
+    git.git(&[
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        &source,
+        &format!("refs/heads/{base_branch}"),
+    ])?;
+    let base = git.get(&["rev-parse", "FETCH_HEAD"])?;
     let old_meta = all_heads.get(META);
     if let Some(meta) = old_meta {
         restore_cache(git, meta)?;
@@ -573,6 +595,7 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
     );
     let mut inputs = Inputs {
         base,
+        base_branch,
         heads: heads.clone(),
         cache_tree: old_tree.clone(),
         description: upstream.description.clone(),
@@ -652,7 +675,7 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
                     git.checkout(&sha)?;
                     if git.merge(
                         &inputs.base,
-                        &format!("upstream {}", upstream.default_branch),
+                        &format!("upstream {}", inputs.base_branch),
                     )? {
                         let advance = git.get(&["rev-parse", "HEAD"])?;
                         changes.edit(branch, &advance, None);
@@ -713,6 +736,7 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
         "upstream": upstream.full_name,
         "description": upstream.description,
         "base": inputs.base,
+        "base_branch": inputs.base_branch,
         "rebuilt": now,
         "branches": branches,
     });
@@ -737,11 +761,6 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
             Some(old_meta.map_or("", String::as_str)),
         );
     }
-    let tag = format!(
-        "refs/tags/integration/{}-{}",
-        now.format("%F"),
-        &inputs.base[..12]
-    );
     let snapshot = Snapshot {
         inputs,
         report: Report {
@@ -759,10 +778,10 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
     );
     if integration_only {
         eprintln!("Skipping tag publication (--integration-only)");
-    } else if git.get(&["ls-remote", "--refs", &url, &tag])?.is_empty() {
-        changes.specs.push(format!("{integration}:{tag}"));
     } else {
-        eprintln!("Keeping immutable tag {tag} (same UTC day and upstream base)");
+        let tag = format!("refs/tags/integration/{}-{}", now.format("%F"), &integration[..12]);
+        // A regular push keeps an existing identical tag and rejects any collision.
+        changes.specs.push(format!("{integration}:{tag}"));
     }
     changes.push(git, &url)?;
     eprintln!(
@@ -822,7 +841,7 @@ fn run(name: &str, integration_only: bool) -> Result<()> {
             .repo
             .full_name
             .eq_ignore_ascii_case(&upstream.full_name)
-        || fork.repo.default_branch == META
+        || matches!(fork.repo.default_branch.as_str(), META | BASE_CONFIG)
         || fork.repo.default_branch.starts_with("pr/")
         || fork.repo.default_branch.starts_with("local/")
     {

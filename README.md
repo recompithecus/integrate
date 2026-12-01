@@ -17,7 +17,7 @@
 
 ## What it does
 
-Each night, the workflow rebuilds `integration` from the upstream default branch. It adds open pull requests and fork-only changes. If a branch conflicts, the rebuild leaves it out and tries the next one.
+Each night, the workflow rebuilds `integration` from the upstream default branch or a base branch declared by the fork. It adds open pull requests and fork-only changes. If a branch conflicts, the rebuild leaves it out and tries the next one.
 
 ## How a fork joins
 

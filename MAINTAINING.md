@@ -1,6 +1,6 @@
 # Maintaining
 
-A rebuild starts from the upstream default branch. It merges open `pr/*` branches in order of PR age, then `local/*` branches in name order.
+A rebuild starts from the fork's selected upstream base branch, or the upstream default branch if none is selected. It merges open `pr/*` branches in order of PR age, then `local/*` branches in name order.
 
 ```mermaid
 flowchart TD
@@ -16,9 +16,15 @@ flowchart TD
     closed --> local[Next rebuild tries it as a fork-only change]
 ```
 
+## Choose the upstream base branch
+
+For a non-default base, push a `meta/upstream-base` branch to the fork. Commit a plain text file named `branch` at its root. Put only the upstream branch name (for example, `release/v2`) in that file, not a SHA, tag, or `refs/heads/` prefix. A small orphan branch works; the rebuild reads the file without merging that branch into `integration`. Keep `meta/rerere` separate.
+
+The branch must exist on the fork's immediate upstream parent. A malformed file or missing upstream branch stops the rebuild without publishing. Remove `meta/upstream-base` to return to the upstream default branch. Rebuild to apply the change and check the upstream base badge on the fork page.
+
 ## Match a PR
 
-The rebuild matches an open PR by its fork and `pr/*` branch. If it finds one, it fast-forwards the branch with a merge from upstream when possible.
+The rebuild matches an open PR by its fork and `pr/*` branch. If it finds one, it fast-forwards the branch with a merge from the selected upstream base when possible.
 
 To mirror an open PR from another fork, copy its exact head commit to `pr/<topic>`. In a Git checkout, replace `UPSTREAM_OWNER/UPSTREAM_REPO`, `NUMBER`, `OWNER/REPO`, and `TOPIC`:
 
@@ -39,7 +45,7 @@ A terminal PR can retire only a branch at that PR's head SHA. For a mirror, the 
 |---|---|
 | `Forwarded` | The matched upstream PR, if any. A SHA match identifies a mirror. |
 | `Reason` | `temporary` for `pr/*`; `incompatible` for `local/*`, meaning this fork carries the change itself. The prefix does not identify build-only changes. |
-| Last rebuild | The page shows the rebuild time and upstream base. Review, checks and days open are snapshots from that run. |
+| Last rebuild | The page shows the rebuild time and the upstream base branch and commit. Review, checks and days open are snapshots from that run. |
 | Applied upstream | The branch row names the merged PR when the rebuild retires it. The weekly digest links to recent merges. |
 
 The shelf uses green for approved PRs with no reported blockers and gold for other included PRs. Purple marks included fork-only changes. A notch marks a branch not included in that rebuild. Use the text for the reason, not the color.
@@ -55,7 +61,7 @@ The shelf uses green for approved PRs with no reported blockers and gold for oth
 
 The rebuild writes JSON to stdout and progress to stderr. With unchanged inputs, the fork rebuild does not push. Review, check, or age changes alone do not trigger a rebuild.
 
-A rebuild sends ref changes in one atomic push. It leases `integration`, fast-forwards open PR branches, and tags the result as `integration/<UTC date>-<12-char upstream SHA>`. A second rebuild with the same date and base keeps the first tag. `--integration-only` refuses changes to `pr/*` and `local/*`, and skips tag publication.
+A rebuild sends ref changes in one atomic push. It leases `integration`, fast-forwards open PR branches, and tags the result as `integration/<UTC date>-<12-char integration commit SHA>`. Rebuilds with different results get separate tags even when the upstream base and date are the same. Existing tags are never moved, including tags created under the old upstream-SHA naming scheme. `--integration-only` refuses changes to `pr/*` and `local/*`, and skips tag publication.
 
 A full workflow run still commits a heartbeat and the fork list to the hub, even if no fork changes. Set `dry_run` to skip the hub status push and digest. Fork rebuilds still push when needed. A run with `fork` set leaves the hub status and digest alone. A full scan updates both. A multi-batch `dry_run` passes that setting to each continuation.
 

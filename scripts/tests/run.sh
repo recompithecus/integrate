@@ -93,6 +93,9 @@ seed push -q "$work/upstream.git" main
 
 GITHUB_TOKEN=fixture FIXTURE_AUTH_STATUS=1 rebuild test/fork > "$work/once.json"
 first=$(branch integration)
+first_tag=$(fork tag --list 'integration/*' --points-at "$first")
+[[ $first_tag == integration/????-??-??-"${first:0:12}" ]]
+status | grep -Fq "main @ ${upstream:0:12}"
 [[ $(branch pr/topic) != "$old_pr" ]]
 fork merge-base --is-ancestor "$old_pr" pr/topic
 fork merge-base --is-ancestor "$upstream" pr/topic
@@ -127,7 +130,11 @@ git -C "$work/cache" push -q origin meta/rerere
 rebuild test/fork > "$work/resolved.json"
 status | grep -Fq 'Reason: incompatible · Included'
 [[ $(fork show integration:overlap) == resolved ]]
-[[ $(fork for-each-ref --format='%(objectname)' refs/tags/integration/) == "$first" ]]
+# Changed inputs on the same upstream base get another immutable tag.
+resolved=$(branch integration)
+[[ $(fork rev-parse "$first_tag") == "$first" ]]
+[[ $(fork tag --list 'integration/*' --points-at "$resolved") == integration/????-??-??-"${resolved:0:12}" ]]
+[[ $(fork tag --list 'integration/*' | wc -l) == 2 ]]
 
 closed=$(branch pr/topic)
 pr "$closed" CLOSED
@@ -145,6 +152,32 @@ if python3 "$root/scripts/lint-readme" "$work/page/.github/README.md"; then
   echo 'Expected lint to reject missing alt text' >&2
   exit 1
 fi
+
+# A fork-local override uses a named branch on the immediate parent.
+seed switch -qc release/mm8 main
+put runtime 'alternate upstream base'
+alternate=$(seed rev-parse HEAD)
+seed push -q "$work/upstream.git" release/mm8
+seed switch --orphan meta/upstream-base
+put branch release/mm8
+seed push -q "$work/fork.git" meta/upstream-base
+rebuild test/fork > "$work/override.json"
+fork merge-base --is-ancestor "$alternate" integration
+[[ $(fork show integration:runtime) == 'alternate upstream base' ]]
+status | grep -Fq "release/mm8 @ ${alternate:0:12}"
+before_bad_base=$(branch integration)
+put branch nonexistent
+seed push -q "$work/fork.git" meta/upstream-base
+if rebuild test/fork > "$work/base.out" 2> "$work/base.err"; then exit 1; fi
+grep -Fq 'refs/heads/nonexistent' "$work/base.err"
+put branch 'main:refs/remotes/fork/integration'
+seed push -q "$work/fork.git" meta/upstream-base
+if rebuild test/fork > "$work/base.out" 2> "$work/base.err"; then exit 1; fi
+grep -Fq 'meta/upstream-base:branch must name one upstream branch' "$work/base.err"
+[[ $(branch integration) == "$before_bad_base" ]]
+seed push -q "$work/fork.git" :meta/upstream-base
+rebuild test/fork > "$work/fallback.json"
+status | grep -Fq "main @ ${upstream:0:12}"
 
 mkdir "$work/hub"
 cp -r "$root/README.md" "$root/.github" "$work/hub"

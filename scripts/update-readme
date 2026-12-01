@@ -118,7 +118,8 @@ def fork(root, data):
     key = ' · '.join(label for state, label in FORK_KEY.items() if state in present)
     if key:
         hero += f'<br><sub>{key}</sub>'
-    badges = ' '.join((badge('upstream base', data['base'][:12], f'{upstream}/commit/{data["base"]}'),
+    badges = ' '.join((badge('upstream base', f'{data["base_branch"]} @ {data["base"][:12]}',
+                             f'{upstream}/commit/{data["base"]}'),
                        badge('last rebuild', stamp),
                        badge('branches included', sum(r['included'] for r in rows))))
     desc = ' '.join((data['description'] or 'No upstream description.').split())
