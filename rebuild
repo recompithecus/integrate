@@ -1,0 +1,930 @@
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#rust-script nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git nixpkgs#gh --command rust-script
+//! ```cargo
+//! [dependencies]
+//! chrono = { version = "0.4", features = ["serde"] }
+//! serde = { version = "1", features = ["derive"] }
+//! serde_json = "1"
+//! signal-hook = "0.3"
+//! tempfile = "3"
+//! ```
+//! Rebuild one opted-in GitHub fork. Usage: rebuild OWNER/REPO
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, ExitCode, Output, Stdio};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Heads = BTreeMap<String, String>;
+const META: &str = "meta/rerere";
+const INTEGRATION: &str = "integration";
+const STATUS: &str = ".github/README.md";
+const MARKER: &str = "\n\nrecomp-integration-v1\n";
+
+#[derive(Deserialize)]
+struct Repo {
+    full_name: String,
+    default_branch: String,
+}
+#[derive(Deserialize)]
+struct Fork {
+    #[serde(flatten)]
+    repo: Repo,
+    fork: bool,
+    private: bool,
+    archived: bool,
+    topics: Vec<String>,
+    parent: Option<Repo>,
+}
+#[derive(Deserialize)]
+struct Owner {
+    login: String,
+}
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "UPPERCASE")]
+enum State {
+    Open,
+    Closed,
+    Merged,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Pr {
+    number: u64,
+    state: State,
+    url: String,
+    created_at: DateTime<Utc>,
+    merged_at: Option<DateTime<Utc>>,
+    head_ref_name: String,
+    head_ref_oid: String,
+    head_repository: Option<HeadRepo>,
+    head_repository_owner: Option<Owner>,
+    review_decision: String,
+    status_check_rollup: Vec<Value>,
+}
+#[derive(Deserialize)]
+struct HeadRepo {
+    name: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Merged {
+    url: String,
+    at: DateTime<Utc>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Report {
+    fork: String,
+    rebuilt: DateTime<Utc>,
+    left_out: Vec<String>,
+    merged: Vec<Merged>,
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct Inputs {
+    base: String,
+    heads: Heads,
+    cache_tree: String,
+    // Match identity/state changes even when no Git ref moved (e.g. a new PR).
+    prs: BTreeMap<String, (u64, String)>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Snapshot {
+    inputs: Inputs,
+    report: Report,
+}
+
+fn command(cmd: &mut Command, input: Option<&[u8]>) -> Result<Output> {
+    let mut child = cmd
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(bytes) = input {
+        child
+            .stdin
+            .take()
+            .ok_or("missing subprocess stdin")?
+            .write_all(bytes)?;
+    }
+    Ok(child.wait_with_output()?)
+}
+fn checked(output: Output, action: &str) -> Result<Vec<u8>> {
+    if !output.status.success() {
+        return Err(format!(
+            "{action}: {}{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        )
+        .into());
+    }
+    Ok(output.stdout)
+}
+fn text(bytes: Vec<u8>) -> Result<String> {
+    Ok(String::from_utf8(bytes)?.trim_end().to_owned())
+}
+fn gh(args: &[&str]) -> Result<Vec<u8>> {
+    checked(
+        command(Command::new("gh").args(args), None)?,
+        &format!("gh {}", args[0]),
+    )
+}
+struct Git<'a>(&'a Path);
+impl Git<'_> {
+    fn invoke(&self, args: &[&str], input: Option<&[u8]>, index: Option<&Path>) -> Result<Output> {
+        let mut cmd = Command::new("git");
+        cmd.current_dir(self.0)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_EDITOR", ":")
+            .args([
+                "-c",
+                "credential.helper=",
+                "-c",
+                "credential.helper=!gh auth git-credential",
+                "-c",
+                "user.name=recomp-integration[bot]",
+                "-c",
+                "user.email=recomp-integration[bot]@users.noreply.github.com",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "rerere.enabled=true",
+                "-c",
+                "rerere.autoupdate=true",
+            ])
+            .args(args);
+        if let Some(i) = index {
+            cmd.env("GIT_INDEX_FILE", i);
+        }
+        command(&mut cmd, input)
+    }
+    fn bytes(&self, args: &[&str], input: Option<&[u8]>, index: Option<&Path>) -> Result<Vec<u8>> {
+        checked(
+            self.invoke(args, input, index)?,
+            &format!("git {}", args[0]),
+        )
+    }
+    fn get(&self, args: &[&str]) -> Result<String> {
+        text(self.bytes(args, None, None)?)
+    }
+    fn git(&self, args: &[&str]) -> Result<()> {
+        self.get(args).map(drop)
+    }
+    fn ancestor(&self, a: &str, b: &str) -> Result<bool> {
+        let out = self.invoke(&["merge-base", "--is-ancestor", a, b], None, None)?;
+        if out.status.code() == Some(1) {
+            return Ok(false);
+        }
+        checked(out, "git merge-base")?;
+        Ok(true)
+    }
+    fn checkout(&self, sha: &str) -> Result<()> {
+        self.git(&["switch", "--quiet", "--detach", sha])
+    }
+    fn merge(&self, sha: &str, label: &str) -> Result<bool> {
+        let base = self.invoke(&["merge-base", "HEAD", sha], None, None)?;
+        if base.status.code() == Some(1) {
+            eprintln!("No shared history: {label}; leaving it out of this merge");
+            return Ok(false);
+        }
+        checked(base, "git merge-base HEAD")?;
+        let out = self.invoke(
+            &[
+                "merge",
+                "--no-ff",
+                "--no-edit",
+                "-m",
+                &format!("Merge {label}"),
+                sha,
+            ],
+            None,
+            None,
+        )?;
+        if out.status.success() {
+            return Ok(true);
+        }
+        if !self.0.join(".git/MERGE_HEAD").is_file() {
+            checked(out, "git merge (not a content conflict)")?;
+        }
+        self.git(&["rerere"])?;
+        if self.get(&["ls-files", "-u"])?.is_empty() {
+            self.git(&["commit", "--no-edit"])?;
+            return Ok(true);
+        }
+        eprintln!("Conflict: {label}; leaving it out of this merge");
+        self.git(&["merge", "--abort"])?;
+        Ok(false)
+    }
+}
+
+fn hex(s: &str, lengths: &[usize]) -> bool {
+    lengths.contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn cache_path(path: &str) -> bool {
+    let Some((id, file)) = path.split_once('/') else {
+        return false;
+    };
+    let (kind, variant) = file.split_once('.').unwrap_or((file, "0"));
+    hex(id, &[40, 64]) && matches!(kind, "preimage" | "postimage") && variant.parse::<u32>().is_ok()
+}
+fn restore_cache(git: &Git, meta: &str) -> Result<()> {
+    for entry in git.get(&["ls-tree", "-r", meta])?.lines() {
+        let (info, path) = entry.split_once('\t').ok_or("invalid rerere tree entry")?;
+        let sha = info
+            .strip_prefix("100644 blob ")
+            .ok_or("rerere cache must contain only regular files")?;
+        let path = path
+            .strip_prefix("rr-cache/")
+            .filter(|p| cache_path(p))
+            .ok_or("invalid rerere cache path")?;
+        let dest = git.0.join(".git/rr-cache").join(path);
+        fs::create_dir_all(dest.parent().ok_or("invalid rerere target")?)?;
+        fs::write(dest, git.bytes(&["cat-file", "blob", sha], None, None)?)?;
+    }
+    Ok(())
+}
+fn cache_tree(git: &Git) -> Result<String> {
+    let index = git.0.join(".git/rerere.index");
+    git.bytes(&["read-tree", "--empty"], None, Some(&index))?;
+    let root = git.0.join(".git/rr-cache");
+    if root.exists() {
+        for dir in fs::read_dir(root)? {
+            let dir = dir?;
+            if !dir.file_type()?.is_dir() {
+                continue;
+            }
+            for file in fs::read_dir(dir.path())? {
+                let file = file?;
+                let path = format!(
+                    "{}/{}",
+                    dir.file_name().to_string_lossy(),
+                    file.file_name().to_string_lossy()
+                );
+                if !file.file_type()?.is_file() || !cache_path(&path) {
+                    continue;
+                }
+                let blob = text(git.bytes(
+                    &["hash-object", "-w", "--stdin"],
+                    Some(&fs::read(file.path())?),
+                    None,
+                )?)?;
+                git.bytes(
+                    &[
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        &format!("100644,{blob},rr-cache/{path}"),
+                    ],
+                    None,
+                    Some(&index),
+                )?;
+            }
+        }
+    }
+    text(git.bytes(&["write-tree"], None, Some(&index))?)
+}
+
+fn pull_requests(upstream: &str) -> Result<Vec<Pr>> {
+    let fields = "number,state,url,createdAt,mergedAt,headRefName,headRefOid,headRepository,headRepositoryOwner,reviewDecision,statusCheckRollup";
+    let mut limit = 100usize;
+    loop {
+        let prs: Vec<Pr> = serde_json::from_slice(&gh(&[
+            "pr",
+            "list",
+            "--repo",
+            upstream,
+            "--state",
+            "all",
+            "--limit",
+            &limit.to_string(),
+            "--json",
+            fields,
+        ])?)?;
+        if prs.len() < limit {
+            return Ok(prs);
+        }
+        limit = limit.checked_mul(2).ok_or("too many upstream PRs")?;
+    }
+}
+#[derive(Clone, Copy)]
+enum Match<'a> {
+    Direct(&'a Pr),
+    Migration(&'a Pr),
+    Ambiguous,
+    None,
+}
+impl<'a> Match<'a> {
+    fn pr(self) -> Option<&'a Pr> {
+        match self {
+            Self::Direct(pr) | Self::Migration(pr) => Some(pr),
+            _ => None,
+        }
+    }
+    fn name(self) -> &'static str {
+        match self.pr().map(|p| p.state) {
+            Some(State::Open) => "Open",
+            Some(State::Closed) => "Closed",
+            Some(State::Merged) => "Merged",
+            None if matches!(self, Self::Ambiguous) => "Ambiguous",
+            None => "No PR",
+        }
+    }
+}
+fn associate<'a>(
+    prs: &'a [Pr],
+    fork: &str,
+    branch: &str,
+    sha: &str,
+    known: Option<u64>,
+) -> Match<'a> {
+    let direct = |p: &&Pr| {
+        p.head_ref_name == branch
+            && p.head_repository_owner
+                .as_ref()
+                .zip(p.head_repository.as_ref())
+                .is_some_and(|(owner, repo)| {
+                    format!("{}/{}", owner.login, repo.name).eq_ignore_ascii_case(fork)
+                })
+    };
+    let choose = |candidates: Vec<&'a Pr>, direct: bool| match candidates.as_slice() {
+        [p] if direct => Match::Direct(p),
+        [p] => Match::Migration(p),
+        [] => Match::None,
+        _ => Match::Ambiguous,
+    };
+    let primary = choose(
+        prs.iter()
+            .filter(direct)
+            .filter(|p| p.state == State::Open)
+            .collect(),
+        true,
+    );
+    if !matches!(primary, Match::None) {
+        return primary;
+    }
+    let exact: Vec<_> = prs.iter().filter(|p| p.head_ref_oid == sha).collect();
+    let migrated = choose(
+        exact
+            .iter()
+            .copied()
+            .filter(|p| p.state == State::Open)
+            .collect(),
+        false,
+    );
+    if !matches!(migrated, Match::None) {
+        return migrated;
+    }
+    // A historical PR with the same ref name cannot retire newer work.
+    let terminal = choose(exact.iter().copied().filter(direct).collect(), true);
+    if !matches!(terminal, Match::None) {
+        return terminal;
+    }
+    // An unrelated historical PR with the same SHA must not retire this branch.
+    choose(
+        exact
+            .into_iter()
+            .filter(|p| Some(p.number) == known)
+            .collect(),
+        false,
+    )
+}
+fn matches<'a>(
+    prs: &'a [Pr],
+    fork: &str,
+    heads: &Heads,
+    previous: Option<&Inputs>,
+) -> BTreeMap<String, Match<'a>> {
+    heads
+        .iter()
+        .filter(|(branch, _)| branch.starts_with("pr/"))
+        .map(|(branch, sha)| {
+            let known = previous
+                .and_then(|p| p.prs.get(branch))
+                .map(|entry| entry.0);
+            (branch.clone(), associate(prs, fork, branch, sha, known))
+        })
+        .collect()
+}
+fn match_inputs(map: &BTreeMap<String, Match>) -> BTreeMap<String, (u64, String)> {
+    map.iter()
+        .map(|(branch, m)| {
+            (
+                branch.clone(),
+                (m.pr().map_or(0, |p| p.number), m.name().into()),
+            )
+        })
+        .collect()
+}
+fn cell(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('|', "&#124;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('`', "&#96;")
+        .replace('\n', " ")
+        .replace('\r', " ")
+}
+fn check_summary(pr: &Pr) -> String {
+    let statuses = pr
+        .status_check_rollup
+        .iter()
+        .fold(BTreeMap::new(), |mut counts, check| {
+            let state = ["conclusion", "status", "state"]
+                .iter()
+                .filter_map(|k| check[*k].as_str())
+                .find(|s| !s.is_empty())
+                .unwrap_or("UNKNOWN");
+            *counts.entry(state).or_insert(0) += 1;
+            counts
+        });
+    if statuses.is_empty() {
+        return "None reported".into();
+    }
+    statuses
+        .iter()
+        .map(|(state, n)| format!("{n} {}", cell(state)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+struct Changes {
+    specs: Vec<String>,
+    leases: Vec<String>,
+}
+impl Changes {
+    fn edit(&mut self, branch: &str, sha: &str, expected: Option<&str>) {
+        let r = format!("refs/heads/{branch}");
+        self.specs.push(format!("{sha}:{r}"));
+        if let Some(old) = expected {
+            self.leases.push(format!("--force-with-lease={r}:{old}"));
+        }
+    }
+    fn push(&self, git: &Git, url: &str) -> Result<()> {
+        let args = ["push", "--atomic"]
+            .into_iter()
+            .chain(self.leases.iter().map(String::as_str))
+            .chain([url])
+            .chain(self.specs.iter().map(String::as_str))
+            .collect::<Vec<_>>();
+        git.git(&args)
+    }
+}
+fn finalize(git: &Git, snapshot: &Snapshot, readme: &str) -> Result<String> {
+    let blob = text(git.bytes(
+        &["hash-object", "-w", "--stdin"],
+        Some(readme.as_bytes()),
+        None,
+    )?)?;
+    git.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("100644,{blob},{STATUS}"),
+    ])?;
+    let tree = git.get(&["write-tree"])?;
+    let msg = format!(
+        "Write integration status{MARKER}{}\n",
+        serde_json::to_string(snapshot)?
+    );
+    text(git.bytes(
+        &["commit-tree", &tree, "-p", "HEAD", "-F", "-"],
+        Some(msg.as_bytes()),
+        None,
+    )?)
+}
+
+fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Result<Report> {
+    let url = format!("https://github.com/{}.git", fork.repo.full_name);
+    let source = format!("https://github.com/{}.git", upstream.full_name);
+    git.git(&["init", "--quiet"])?;
+    git.git(&[
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        &url,
+        "+refs/heads/*:refs/remotes/fork/*",
+    ])?;
+    git.git(&[
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        &source,
+        &format!("refs/heads/{}", upstream.default_branch),
+    ])?;
+    let base = git.get(&["rev-parse", "FETCH_HEAD"])?;
+    let all_heads: Heads = git
+        .get(&[
+            "for-each-ref",
+            "--format=%(refname:strip=3) %(objectname)",
+            "refs/remotes/fork/",
+        ])?
+        .lines()
+        .filter_map(|s| s.split_once(' '))
+        .map(|(r, s)| (r.into(), s.into()))
+        .collect();
+    let old_meta = all_heads.get(META);
+    if let Some(meta) = old_meta {
+        restore_cache(git, meta)?;
+    }
+    let old_tree = cache_tree(git)?;
+    let mut heads: Heads = all_heads
+        .iter()
+        .filter(|(r, _)| r.starts_with("pr/") || r.starts_with("local/"))
+        .map(|(r, s)| (r.clone(), s.clone()))
+        .collect();
+    let prs = if heads.keys().any(|r| r.starts_with("pr/")) {
+        pull_requests(&upstream.full_name)?
+    } else {
+        Vec::new()
+    };
+    let old_integration = all_heads.get(INTEGRATION);
+    let previous: Option<Snapshot> = match old_integration {
+        Some(sha) => git
+            .get(&["show", "-s", "--format=%B", sha])?
+            .split_once(MARKER)
+            .and_then(|(_, data)| serde_json::from_str(data).ok()),
+        None => None,
+    };
+    let candidates = matches(
+        &prs,
+        &fork.repo.full_name,
+        &heads,
+        previous.as_ref().map(|s| &s.inputs),
+    );
+    let mut inputs = Inputs {
+        base,
+        heads: heads.clone(),
+        cache_tree: old_tree.clone(),
+        prs: match_inputs(&candidates),
+    };
+    if let Some(snapshot) = &previous {
+        if snapshot.inputs == inputs && old_meta.is_some() {
+            eprintln!("{}: no-op (same inputs)", fork.repo.full_name);
+            return Ok(snapshot.report.clone());
+        }
+    }
+    let mut changes = Changes {
+        specs: vec![],
+        leases: vec![],
+    };
+    let mut merged = previous
+        .as_ref()
+        .map_or_else(Vec::new, |s| s.report.merged.clone());
+    merged.retain(|m| now.signed_duration_since(m.at).num_days() <= 14);
+    let mut decisions = BTreeMap::new();
+    let mut ordered = Vec::new();
+    for (branch, association) in &candidates {
+        let sha = heads[branch].clone();
+        let Some(pr) = association.pr() else {
+            decisions.insert(
+                branch.clone(),
+                if matches!(association, Match::Ambiguous) {
+                    "Left out: ambiguous upstream PR"
+                } else {
+                    "Left out: no matching upstream PR"
+                }
+                .into(),
+            );
+            continue;
+        };
+        match pr.state {
+            State::Merged => {
+                changes.edit(branch, "", Some(&sha));
+                heads.remove(branch);
+                decisions.insert(
+                    branch.clone(),
+                    "Left out: merged upstream; branch deleted".into(),
+                );
+                if let Some(at) = pr.merged_at {
+                    if !merged.iter().any(|m| m.url == pr.url) {
+                        merged.push(Merged {
+                            at,
+                            url: pr.url.clone(),
+                        });
+                    }
+                }
+            }
+            State::Closed => {
+                let local = format!("local/{}", &branch[3..]);
+                if heads.get(&local).is_some_and(|current| current != &sha)
+                    || heads.keys().any(|r| {
+                        r.starts_with(&format!("{local}/")) || local.starts_with(&format!("{r}/"))
+                    })
+                {
+                    decisions.insert(
+                        branch.clone(),
+                        format!("Left out: `{}` already exists or collides", cell(&local)),
+                    );
+                    continue;
+                }
+                if !heads.contains_key(&local) {
+                    changes.edit(&local, &sha, Some(""));
+                }
+                changes.edit(branch, "", Some(&sha));
+                heads.insert(local.clone(), sha);
+                heads.remove(branch);
+                decisions.insert(branch.clone(), format!("Moved to `{}`", cell(&local)));
+            }
+            State::Open => {
+                if matches!(association, Match::Direct(_)) && !git.ancestor(&inputs.base, &sha)? {
+                    git.checkout(&sha)?;
+                    if git.merge(
+                        &inputs.base,
+                        &format!("upstream {}", upstream.default_branch),
+                    )? {
+                        let advance = git.get(&["rev-parse", "HEAD"])?;
+                        changes.edit(branch, &advance, None);
+                        heads.insert(branch.clone(), advance);
+                    }
+                }
+                ordered.push((pr.created_at, pr.number, branch.clone()));
+            }
+        }
+    }
+    ordered.sort();
+    git.checkout(&inputs.base)?;
+    let mut left_out = Vec::new();
+    for (_, _, branch) in ordered {
+        let decision = if git.merge(&heads[&branch], &branch)? {
+            "Included"
+        } else {
+            "Left out: merge conflict"
+        };
+        decisions.insert(branch, decision.into());
+    }
+    let mut readme = format!("# {} integration status\n\nThis fork combines open patches for [{}](https://github.com/{}) with fork-only changes. Use `integration` for the combined result. See the [fork convention](https://github.com/recompithecus/integrate).\n\n- Last rebuild: `{}`\n- Upstream base: [`{}`](https://github.com/{}/commit/{}) (`{}`)\n\n## Upstream patches\n\n| Branch | Upstream PR | State | Review | Checks | Days open | Integration |\n| --- | --- | --- | --- | --- | ---: | --- |\n",
+        cell(&fork.repo.full_name), cell(&upstream.full_name), upstream.full_name, now.to_rfc3339(), inputs.base, upstream.full_name, inputs.base, cell(&upstream.default_branch));
+    if candidates.is_empty() {
+        readme.push_str("| — | — | — | — | — | — | No `pr/*` branches |\n");
+    }
+    for (branch, association) in &candidates {
+        let (link, review, checks, days) = association.pr().map_or_else(
+            || ("—".into(), "—".into(), "—".into(), "—".into()),
+            |pr| {
+                let link = format!(
+                    "[#{}]({}){}",
+                    pr.number,
+                    pr.url,
+                    if matches!(association, Match::Migration(_)) {
+                        " (SHA match)"
+                    } else {
+                        ""
+                    }
+                );
+                let days = if pr.state == State::Open {
+                    now.signed_duration_since(pr.created_at)
+                        .num_days()
+                        .max(0)
+                        .to_string()
+                } else {
+                    "—".into()
+                };
+                (
+                    link,
+                    if pr.review_decision.is_empty() {
+                        "None reported".into()
+                    } else {
+                        cell(&pr.review_decision)
+                    },
+                    check_summary(pr),
+                    days,
+                )
+            },
+        );
+        let decision = &decisions[branch];
+        if heads.contains_key(branch) && decision.starts_with("Left out:") {
+            left_out.push(format!("{branch}: {decision}"));
+        }
+        readme.push_str(&format!(
+            "| `{}` | {link} | {} | {review} | {checks} | {days} | {decision} |\n",
+            cell(branch),
+            association.name()
+        ));
+    }
+    readme.push_str("\n## Fork-only changes\n\n| Branch | Integration |\n| --- | --- |\n");
+    let mut local_rows = 0;
+    for (branch, sha) in heads.iter().filter(|(r, _)| r.starts_with("local/")) {
+        let decision = if git.merge(sha, branch)? {
+            "Included"
+        } else {
+            "Left out: merge conflict"
+        };
+        if decision != "Included" {
+            left_out.push(format!("{branch}: {decision}"));
+        }
+        readme.push_str(&format!("| `{}` | {decision} |\n", cell(branch)));
+        local_rows += 1;
+    }
+    if local_rows == 0 {
+        readme.push_str("| — | No `local/*` branches |\n");
+    }
+    inputs.prs = match_inputs(&matches(
+        &prs,
+        &fork.repo.full_name,
+        &heads,
+        previous.as_ref().map(|s| &s.inputs),
+    ));
+    inputs.heads = heads;
+    inputs.cache_tree = cache_tree(git)?;
+    if inputs.cache_tree != old_tree || old_meta.is_none() {
+        let mut args = vec!["commit-tree", &inputs.cache_tree];
+        if let Some(meta) = old_meta {
+            args.extend(["-p", meta]);
+        }
+        args.extend(["-m", "Store integration rerere cache"]);
+        let cache_commit = git.get(&args)?;
+        changes.edit(
+            META,
+            &cache_commit,
+            Some(old_meta.map_or("", String::as_str)),
+        );
+    }
+    let tag = format!(
+        "refs/tags/integration/{}-{}",
+        now.format("%F"),
+        &inputs.base[..12]
+    );
+    let snapshot = Snapshot {
+        inputs,
+        report: Report {
+            fork: fork.repo.full_name.clone(),
+            rebuilt: now,
+            left_out,
+            merged,
+        },
+    };
+    let integration = finalize(git, &snapshot, &readme)?;
+    changes.edit(
+        INTEGRATION,
+        &integration,
+        Some(old_integration.map_or("", String::as_str)),
+    );
+    if git.get(&["ls-remote", "--refs", &url, &tag])?.is_empty() {
+        changes.specs.push(format!("{integration}:{tag}"));
+    } else {
+        eprintln!("Keeping immutable tag {tag} (same UTC day and upstream base)");
+    }
+    changes.push(git, &url)?;
+    eprintln!(
+        "{}: rebuilt integration at {integration}",
+        fork.repo.full_name
+    );
+    Ok(snapshot.report)
+}
+
+fn valid_repo(name: &str) -> bool {
+    let Some((owner, repo)) = name.split_once('/') else {
+        return false;
+    };
+    !owner.is_empty()
+        && owner
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        && !repo.is_empty()
+        && !matches!(repo, "." | "..")
+        && repo
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+}
+fn run(name: &str) -> Result<()> {
+    let fork: Fork = serde_json::from_slice(&gh(&["api", &format!("repos/{name}")])?)?;
+    let upstream = fork
+        .parent
+        .as_ref()
+        .ok_or("repository has no upstream parent")?;
+    if !fork.fork
+        || fork.private
+        || fork.archived
+        || !fork.topics.iter().any(|t| t == "recomp-integration")
+        || !valid_repo(&fork.repo.full_name)
+        || !valid_repo(&upstream.full_name)
+        || !fork.repo.full_name.eq_ignore_ascii_case(name)
+        || fork
+            .repo
+            .full_name
+            .eq_ignore_ascii_case(&upstream.full_name)
+        || fork.repo.default_branch == META
+        || fork.repo.default_branch.starts_with("pr/")
+        || fork.repo.default_branch.starts_with("local/")
+    {
+        return Err("not an eligible fork, or default branch is a managed side branch".into());
+    }
+    let work = tempfile::Builder::new()
+        .prefix("recomp-integration-")
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir()?;
+    let mut signals = signal_hook::iterator::Signals::new([
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGHUP,
+    ])?;
+    let path = work.path().to_owned();
+    std::thread::spawn(move || {
+        if let Some(signal) = signals.forever().next() {
+            let _ = fs::remove_dir_all(path);
+            std::process::exit(128 + signal);
+        }
+    });
+    let report = rebuild(&Git(work.path()), &fork, upstream, Utc::now())?;
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migration_requires_exact_sha_and_prior_match_for_retirement() {
+        let mut sample = Pr {
+            number: 1,
+            state: State::Open,
+            url: String::new(),
+            created_at: Utc::now(),
+            merged_at: None,
+            head_ref_name: "personal-topic".into(),
+            head_ref_oid: "abc".into(),
+            head_repository: None,
+            head_repository_owner: None,
+            review_decision: String::new(),
+            status_check_rollup: vec![],
+        };
+        assert!(matches!(
+            associate(
+                std::slice::from_ref(&sample),
+                "org/fork",
+                "pr/topic",
+                "abc",
+                None
+            ),
+            Match::Migration(_)
+        ));
+        assert!(matches!(
+            associate(
+                std::slice::from_ref(&sample),
+                "org/fork",
+                "pr/topic",
+                "def",
+                None
+            ),
+            Match::None
+        ));
+        sample.state = State::Merged;
+        assert!(matches!(
+            associate(
+                std::slice::from_ref(&sample),
+                "org/fork",
+                "pr/topic",
+                "abc",
+                None
+            ),
+            Match::None
+        ));
+        assert!(matches!(
+            associate(
+                std::slice::from_ref(&sample),
+                "org/fork",
+                "pr/topic",
+                "abc",
+                Some(1)
+            ),
+            Match::Migration(_)
+        ));
+    }
+
+    #[test]
+    fn rerere_files_must_be_plain_git_cache_paths() {
+        let id = "f".repeat(40);
+        assert!(cache_path(&format!("{id}/postimage.1")));
+        assert!(!cache_path(&format!("{id}/thisimage")));
+        assert!(!cache_path(&format!("{id}/../config")));
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [name] = args.as_slice() else {
+        eprintln!("Usage: rebuild OWNER/REPO");
+        return ExitCode::from(2);
+    };
+    if !valid_repo(name) {
+        eprintln!("Usage: rebuild OWNER/REPO");
+        return ExitCode::from(2);
+    }
+    match run(name) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{name}: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,194 @@
+name: Fork integration
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      after:
+        description: 'Continuation cursor. Leave blank for a new scan.'
+        type: string
+      cycle:
+        description: 'Continuation run ID. Leave blank for a new scan.'
+        type: string
+
+permissions: {}
+concurrency:
+  group: fork-integration
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+      more: ${{ steps.list.outputs.more }}
+      cycle: ${{ steps.list.outputs.cycle }}
+    steps:
+      - name: Discover opted-in forks
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AFTER: ${{ inputs.after || '0' }}
+          CYCLE: ${{ inputs.cycle || github.run_id }}
+          ORG: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          [[ $AFTER =~ ^[0-9]+$ && $CYCLE =~ ^[0-9]+$ ]]
+          gh api --paginate "orgs/$ORG/repos?type=public&per_page=100" \
+            --jq '.[] | select(.fork and (.private|not) and (.archived|not) and (.topics|index("recomp-integration"))) | {id, name, repo: .full_name}' |
+            jq -s 'sort_by(.id)' > inventory.json
+          batch=$(jq -c --argjson after "$AFTER" '[.[] | select(.id > $after)] | .[:65]' inventory.json)
+          {
+            printf 'matrix=%s\n' "$(jq -c '.[0:64]' <<< "$batch")"
+            printf 'more=%s\n' "$(jq -r 'if length > 64 then .[63].id else "" end' <<< "$batch")"
+            printf 'cycle=%s\n' "$CYCLE"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory
+          path: inventory.json
+          if-no-files-found: error
+
+  rebuild:
+    needs: discover
+    if: needs.discover.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Mint a token for this fork
+        id: app
+        if: env.APP_ID != '' && env.APP_PRIVATE_KEY != ''
+        continue-on-error: true
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ matrix.name }}
+      - name: Rebuild fork
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PAT: ${{ secrets.INTEGRATE_TOKEN }}
+          FORK: ${{ matrix.repo }}
+        run: |
+          if [[ -n "$APP_TOKEN" ]]; then
+            if GH_TOKEN="$APP_TOKEN" ./rebuild "$FORK" > report.json; then exit 0; fi
+            echo 'The App rebuild failed.' >&2
+          fi
+          if [[ -z "$PAT" ]]; then
+            echo 'No INTEGRATE_TOKEN fallback is configured.' >&2
+            exit 1
+          fi
+          GH_TOKEN="$PAT" ./rebuild "$FORK" > report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.id }}
+          path: report.json
+          if-no-files-found: error
+
+  status:
+    if: always() && !cancelled()
+    needs: [discover, rebuild]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CENTRAL: ${{ github.repository }}
+      BRANCH: automation-status
+      CYCLE: ${{ needs.discover.outputs.cycle }}
+      MORE: ${{ needs.discover.outputs.more }}
+      CONFIGURED: ${{ secrets.INTEGRATE_TOKEN != '' || (secrets.APP_ID != '' && secrets.APP_PRIVATE_KEY != '') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.discover.result == 'success'
+        with:
+          path: ${{ runner.temp }}/scan
+      - name: Commit the run status without touching the default branch
+        working-directory: ${{ runner.temp }}
+        env:
+          DISCOVERY: ${{ needs.discover.result }}
+          REBUILDS: ${{ needs.rebuild.result }}
+        run: |
+          set -euo pipefail
+          remote="https://github.com/$CENTRAL.git"
+          mkdir status
+          cd status
+          git init -q -b "$BRANCH"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config --local credential.helper '!gh auth git-credential'
+          git remote add origin "$remote"
+          default=$(gh api "repos/$CENTRAL" --jq '.default_branch')
+          [[ "$default" != "$BRANCH" ]]
+          if [[ -n $(git ls-remote --heads origin "refs/heads/$BRANCH") ]]; then
+            git fetch -q origin "refs/heads/$BRANCH"
+            git switch --quiet -C "$BRANCH" FETCH_HEAD
+          fi
+          mkdir -p reports
+          for new in ../scan/report-*/report.json; do
+            [[ -f "$new" ]] || continue
+            id=${new%/report.json}; id=${id##*-}
+            [[ $id =~ ^[0-9]+$ ]]
+            jq --arg cycle "$CYCLE" '. + {cycle: $cycle}' "$new" > "reports/$id.json"
+          done
+          jq -n --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg discovery "$DISCOVERY" --arg rebuilds "$REBUILDS" \
+            '{run: $run, attempt: $attempt, discovery: $discovery, rebuilds: $rebuilds}' > last-run.json
+          if [[ "$DISCOVERY" == success && -z "$MORE" ]]; then
+            since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+            find reports -name '*.json' -type f -exec cat {} + | \
+              jq -nr --arg cycle "$CYCLE" --arg since "$since" \
+                --slurpfile inventory ../scan/inventory/inventory.json \
+                -f "$GITHUB_WORKSPACE/.github/digest.jq" > digest.md
+          fi
+          git add -- last-run.json reports
+          if [[ -f digest.md ]]; then git add -- digest.md; fi
+          git commit -qm "Record integration run $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          git push -q origin "HEAD:refs/heads/$BRANCH"
+          git rev-parse HEAD > ../status-commit
+      - name: Continue with the next matrix batch
+        if: needs.discover.result == 'success' && env.MORE != ''
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          gh workflow run integrate.yml --repo "$CENTRAL" --ref "$DEFAULT_BRANCH" \
+            -f after="$MORE" -f cycle="$CYCLE"
+      - name: Post one digest per UTC week
+        if: needs.discover.result == 'success' && env.MORE == '' && env.CONFIGURED == 'true'
+        working-directory: ${{ runner.temp }}/status
+        run: |
+          set -euo pipefail
+          title="Integration digest $(date -u +%G-W%V)"
+          titles=$(gh api --paginate "repos/$CENTRAL/issues?state=all&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]") | .title')
+          existing=$(grep -Fx "$title" <<< "$titles" || :)
+          [[ -z "$existing" ]] || exit 0
+          if (( $(wc -c < digest.md) > 60000 )); then
+            head -n 4 digest.md > issue.md
+            printf '\n[Read the full digest](https://github.com/%s/blob/%s/digest.md).\n' "$CENTRAL" "$(cat ../status-commit)" >> issue.md
+          else
+            cp digest.md issue.md
+          fi
+          gh issue create --repo "$CENTRAL" --title "$title" --body-file issue.md

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1:$2" in
+  api:repos/test/fork) cat "$FIXTURE/repo.json" ;;
+  pr:list) [[ "$3:$4" == '--repo:test/upstream' ]]; cat "$FIXTURE/prs.json" ;;
+  *) printf 'unexpected gh call: %s\n' "$*" >&2; exit 1 ;;
+esac
