@@ -122,13 +122,17 @@ def fork(root, data):
                              f'{upstream}/commit/{data["base"]}'),
                        badge('last rebuild', stamp),
                        badge('branches included', sum(r['included'] for r in rows))))
-    desc = ' '.join((data['description'] or 'No upstream description.').split())
-    name = escape(data['upstream'].split('/')[1])
-    lines = [f'<p align="center">{hero}</p>', '',
-             f'<h1 align="center">{name}</h1>', '', f'<p align="center">{escape(desc)}</p>', '',
-             f'<p align="center">{badges}</p>', '',
-             f'<p align="center"><a href="{upstream}">Upstream project</a></p>', '', '---', '',
-             '<!-- AUTOGEN:BRANCHES START (scripts/update-readme writes this block) -->', '']
+    upstream_name = data['upstream'].split('/')[1]
+    name = data['fork_name']
+    same_name = name == upstream_name
+    desc = (data['description'] or 'No upstream description.') if same_name else (data['fork_description'] or '')
+    desc = ' '.join(desc.split())
+    lines = [f'<p align="center">{hero}</p>', '', f'<h1 align="center">{escape(name)}</h1>', '']
+    if same_name or desc:
+        lines.extend([f'<p align="center">{escape(desc)}</p>', ''])
+    lines.extend([f'<p align="center">{badges}</p>', '',
+                  f'<p align="center"><a href="{upstream}">Upstream project</a></p>', '', '---', '',
+                  '<!-- AUTOGEN:BRANCHES START (scripts/update-readme writes this block) -->', ''])
     for prefix, heading, reason, icon in FORK_GROUPS:
         image = picture(f'icons/fork-integration/lucide/{icon}', heading + ' icon', 20)
         lines.extend([f'## {image} {heading}', ''])

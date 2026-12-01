@@ -2,7 +2,7 @@
 
 ## Enroll a fork
 
-1. Create a public fork under a GitHub user or organization. Use `OWNER/REPO` for the fork in the commands below.
+1. Create a public fork under a GitHub user or organization. Give it a code name with `gh repo fork UPSTREAM_OWNER/UPSTREAM_REPO --fork-name NAME` or `gh repo rename`. Pick an oblique word related to the project (a translation, synonym or image of it). Do not use its title, franchise terms, character or place names, publisher, console or words like `recomp`. Set a neutral description. Use `OWNER/REPO` for the fork in the commands below.
 2. Add the `fork-integration` topic with `gh repo edit OWNER/REPO --add-topic fork-integration`.
 3. Check [access](#set-up-access) and confirm that the nightly scan includes the fork's owner. Check the [branch rules](#check-branch-rules) for the rebuild and the branches you plan to push.
 4. If the fork tracks a non-default upstream branch, [declare its base branch](MAINTAINING.md#choose-the-upstream-base-branch) before the first rebuild. The upstream default branch is used otherwise.
@@ -11,7 +11,7 @@
 7. Run `scripts/rebuild OWNER/REPO` from a full checkout of the hub, including `.github/icons`. See [local runs](MAINTAINING.md#run-locally) for Nix and `gh` setup. Or dispatch **Fork integration** in the hub's Actions tab. Set `fork` to `OWNER/REPO` and leave `after` and `cycle` blank. Check that the rebuild succeeded before you continue.
 8. Set the fork's default branch with `gh repo edit OWNER/REPO --default-branch integration`. The App does not set the default branch because it would need `Administration: write`.
 
-GitHub shows `.github/README.md` on the fork's home page. The upstream README stays in the tree. Pin builds to an immutable `integration/<UTC date>-<12-char integration commit SHA>` tag, not the moving branch. For an example, see [MegaMan8Recomp](https://github.com/recompithecus/MegaMan8Recomp).
+GitHub shows `.github/README.md` on the fork's home page. This status page shows the code name and the fork's description. The upstream README stays in the tree. Pin builds to an immutable `integration/<UTC date>-<12-char integration commit SHA>` tag, not the moving branch. For an example, see [MegaMan8Recomp](https://github.com/recompithecus/MegaMan8Recomp).
 
 For a full scan, leave `fork`, `after`, and `cycle` blank. Set `dry_run` to skip the hub status push and digest. This option still allows pushes to forks.
 

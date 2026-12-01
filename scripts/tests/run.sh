@@ -180,6 +180,37 @@ seed push -q "$work/fork.git" :meta/upstream-base
 rebuild test/fork > "$work/fallback.json"
 status | grep -Fq "main @ ${upstream:0:12}"
 
+# A description edit on a code-named fork refreshes the page without ref changes.
+jq '.description = "Integration fork." | .parent.description = "Upstream game description."' "$work/repo.json" > "$work/described.json"
+mv "$work/described.json" "$work/repo.json"
+rebuild test/fork > "$work/described-report.json"
+status | grep -Fxq '<h1 align="center">fork</h1>'
+status | grep -Fxq '<p align="center">Integration fork.</p>'
+jq '.description = "Updated integration fork."' "$work/repo.json" > "$work/described.json"
+mv "$work/described.json" "$work/repo.json"
+rebuild test/fork > "$work/updated-report.json"
+status | grep -Fxq '<p align="center">Updated integration fork.</p>'
+
+page_fixture="$root/scripts/tests/fixtures/fork-page.json"
+render_fork() { python3 "$root/scripts/update-readme" fork "$work/fork-page"; }
+fork_page="$work/fork-page/.github/README.md"
+render_fork < "$page_fixture"
+cmp "$root/scripts/tests/fixtures/fork-page-same-name.md" "$fork_page"
+jq '.fork_name = "kyanite"' "$page_fixture" | render_fork
+grep -Fxq '<h1 align="center">kyanite</h1>' "$fork_page"
+grep -Fxq '<p align="center">Integration fork.</p>' "$fork_page"
+grep -Fq 'href="https://github.com/test/ExampleGame">Upstream project</a>' "$fork_page"
+sed 's/ href="[^"]*"//g' "$fork_page" > "$work/fork-page-body"
+if grep -Fq -e 'ExampleGame' -e 'Upstream game description.' "$work/fork-page-body"; then
+  echo 'Expected no upstream name or description on the code-named fork page' >&2
+  exit 1
+fi
+jq '.fork_name = "kyanite" | .fork_description = null' "$page_fixture" | render_fork
+if grep -Fq -e 'Integration fork.' -e 'Upstream game description.' -e 'No upstream description.' -e '<p align="center"></p>' "$fork_page"; then
+  echo 'Expected no description paragraph when a code-named fork has no description' >&2
+  exit 1
+fi
+
 mkdir "$work/hub"
 cp -r "$root/README.md" "$root/.github" "$work/hub"
 python3 "$root/scripts/update-readme" hub "$work/hub" < "$root/.github/status/page.json"

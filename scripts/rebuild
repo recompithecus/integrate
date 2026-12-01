@@ -93,6 +93,10 @@ struct Inputs {
     cache_tree: String,
     #[serde(default)]
     description: Option<String>,
+    #[serde(default)]
+    fork_name: Option<String>,
+    #[serde(default)]
+    fork_description: Option<String>,
     // Match identity/state changes even when no Git ref moved (e.g. a new PR).
     prs: BTreeMap<String, (u64, String)>,
 }
@@ -593,12 +597,17 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
         &heads,
         previous.as_ref().map(|s| &s.inputs),
     );
+    let (_, fork_name) = fork.repo.full_name.split_once('/').ok_or("invalid fork name")?;
+    let (_, upstream_name) = upstream.full_name.split_once('/').ok_or("invalid upstream name")?;
     let mut inputs = Inputs {
         base,
         base_branch,
         heads: heads.clone(),
         cache_tree: old_tree.clone(),
         description: upstream.description.clone(),
+        // A code name invalidates snapshots made before the page showed it.
+        fork_name: (fork_name != upstream_name).then(|| fork_name.to_owned()),
+        fork_description: fork.repo.description.clone(),
         prs: match_inputs(&candidates),
     };
     if let Some(snapshot) = &previous {
@@ -735,6 +744,8 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
         "central": std::env::var("INTEGRATE_REPOSITORY").unwrap_or_else(|_| "recompithecus/integrate".into()),
         "upstream": upstream.full_name,
         "description": upstream.description,
+        "fork_name": fork_name,
+        "fork_description": fork.repo.description,
         "base": inputs.base,
         "base_branch": inputs.base_branch,
         "rebuilt": now,
