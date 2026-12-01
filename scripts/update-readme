@@ -118,17 +118,14 @@ def fork(root, data):
     key = ' · '.join(label for state, label in FORK_KEY.items() if state in present)
     if key:
         hero += f'<br><sub>{key}</sub>'
-    badges = ' '.join((badge('upstream base', f'{data["base_branch"]} @ {data["base"][:12]}',
-                             f'{upstream}/commit/{data["base"]}'),
+    # Upstream branch names can identify the project; link to the commit by SHA instead.
+    badges = ' '.join((badge('upstream base', data['base'][:12], f'{upstream}/commit/{data["base"]}'),
                        badge('last rebuild', stamp),
                        badge('branches included', sum(r['included'] for r in rows))))
-    upstream_name = data['upstream'].split('/')[1]
     name = data['fork_name']
-    same_name = name == upstream_name
-    desc = (data['description'] or 'No upstream description.') if same_name else (data['fork_description'] or '')
-    desc = ' '.join(desc.split())
+    desc = ' '.join((data['fork_description'] or '').split())
     lines = [f'<p align="center">{hero}</p>', '', f'<h1 align="center">{escape(name)}</h1>', '']
-    if same_name or desc:
+    if desc:
         lines.extend([f'<p align="center">{escape(desc)}</p>', ''])
     lines.extend([f'<p align="center">{badges}</p>', '',
                   f'<p align="center"><a href="{upstream}">Upstream project</a></p>', '', '---', '',

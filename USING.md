@@ -11,7 +11,7 @@
 7. Run `scripts/rebuild OWNER/REPO` from a full checkout of the hub, including `.github/icons`. See [local runs](MAINTAINING.md#run-locally) for Nix and `gh` setup. Or dispatch **Fork integration** in the hub's Actions tab. Set `fork` to `OWNER/REPO` and leave `after` and `cycle` blank. Check that the rebuild succeeded before you continue.
 8. Set the fork's default branch with `gh repo edit OWNER/REPO --default-branch integration`. The App does not set the default branch because it would need `Administration: write`.
 
-GitHub shows `.github/README.md` on the fork's home page. This status page shows the code name and the fork's description. The upstream README stays in the tree. Pin builds to an immutable `integration/<UTC date>-<12-char integration commit SHA>` tag, not the moving branch. For an example, see [MegaMan8Recomp](https://github.com/recompithecus/MegaMan8Recomp).
+GitHub shows `.github/README.md` on the fork's home page. This status page shows the code name and the fork's description. Upstream links use neutral labels. The upstream README stays in the tree. Pin builds to an immutable `integration/<UTC date>-<12-char integration commit SHA>` tag, not the moving branch. For an example, see [octet](https://github.com/recompithecus/octet).
 
 For a full scan, leave `fork`, `after`, and `cycle` blank. Set `dry_run` to skip the hub status push and digest. This option still allows pushes to forks.
 

@@ -2,10 +2,10 @@
   "central": "test/integrate",
   "upstream": "test/ExampleGame",
   "description": "Upstream game description.",
-  "fork_name": "ExampleGame",
+  "fork_name": "kyanite",
   "fork_description": "Integration fork.",
   "base": "0123456789abcdef0123456789abcdef01234567",
-  "base_branch": "main",
+  "base_branch": "release/mm8",
   "rebuilt": "2026-01-01T10:00:00Z",
   "branches": []
 }

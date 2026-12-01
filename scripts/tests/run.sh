@@ -95,7 +95,7 @@ GITHUB_TOKEN=fixture FIXTURE_AUTH_STATUS=1 rebuild test/fork > "$work/once.json"
 first=$(branch integration)
 first_tag=$(fork tag --list 'integration/*' --points-at "$first")
 [[ $first_tag == integration/????-??-??-"${first:0:12}" ]]
-status | grep -Fq "main @ ${upstream:0:12}"
+status | grep -Fq "upstream base: ${upstream:0:12}"
 [[ $(branch pr/topic) != "$old_pr" ]]
 fork merge-base --is-ancestor "$old_pr" pr/topic
 fork merge-base --is-ancestor "$upstream" pr/topic
@@ -164,7 +164,11 @@ seed push -q "$work/fork.git" meta/upstream-base
 rebuild test/fork > "$work/override.json"
 fork merge-base --is-ancestor "$alternate" integration
 [[ $(fork show integration:runtime) == 'alternate upstream base' ]]
-status | grep -Fq "release/mm8 @ ${alternate:0:12}"
+status | grep -Fq "upstream base: ${alternate:0:12}"
+if status | grep -Fq 'release/mm8'; then
+  echo 'Expected no upstream branch name on the fork page' >&2
+  exit 1
+fi
 status | grep -Fq 'This fork combines its upstream base branch with selected changes'
 before_bad_base=$(branch integration)
 put branch nonexistent
@@ -178,7 +182,7 @@ grep -Fq 'meta/upstream-base:branch must name one upstream branch' "$work/base.e
 [[ $(branch integration) == "$before_bad_base" ]]
 seed push -q "$work/fork.git" :meta/upstream-base
 rebuild test/fork > "$work/fallback.json"
-status | grep -Fq "main @ ${upstream:0:12}"
+status | grep -Fq "upstream base: ${upstream:0:12}"
 
 # A description edit on a code-named fork refreshes the page without ref changes.
 jq '.description = "Integration fork." | .parent.description = "Upstream game description."' "$work/repo.json" > "$work/described.json"
@@ -195,17 +199,18 @@ page_fixture="$root/scripts/tests/fixtures/fork-page.json"
 render_fork() { python3 "$root/scripts/update-readme" fork "$work/fork-page"; }
 fork_page="$work/fork-page/.github/README.md"
 render_fork < "$page_fixture"
-cmp "$root/scripts/tests/fixtures/fork-page-same-name.md" "$fork_page"
-jq '.fork_name = "kyanite"' "$page_fixture" | render_fork
+cmp "$root/scripts/tests/fixtures/fork-page.md" "$fork_page"
 grep -Fxq '<h1 align="center">kyanite</h1>' "$fork_page"
 grep -Fxq '<p align="center">Integration fork.</p>' "$fork_page"
 grep -Fq 'href="https://github.com/test/ExampleGame">Upstream project</a>' "$fork_page"
 sed 's/ href="[^"]*"//g' "$fork_page" > "$work/fork-page-body"
-if grep -Fq -e 'ExampleGame' -e 'Upstream game description.' "$work/fork-page-body"; then
-  echo 'Expected no upstream name or description on the code-named fork page' >&2
+if grep -Fq -e 'ExampleGame' -e 'Upstream game description.' -e 'release/mm8' "$work/fork-page-body"; then
+  echo 'Expected no upstream name, description or base branch on the code-named fork page' >&2
   exit 1
 fi
-jq '.fork_name = "kyanite" | .fork_description = null' "$page_fixture" | render_fork
+jq '.fork_name = "ExampleGame"' "$page_fixture" | render_fork
+grep -Fxq '<p align="center">Integration fork.</p>' "$fork_page"
+jq '.fork_description = null' "$page_fixture" | render_fork
 if grep -Fq -e 'Integration fork.' -e 'Upstream game description.' -e 'No upstream description.' -e '<p align="center"></p>' "$fork_page"; then
   echo 'Expected no description paragraph when a code-named fork has no description' >&2
   exit 1

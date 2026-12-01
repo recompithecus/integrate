@@ -20,7 +20,7 @@ flowchart TD
 
 For a non-default base, push a `meta/upstream-base` branch to the fork. Commit a plain text file named `branch` at its root. Put only the upstream branch name (for example, `release/v2`) in that file, not a SHA, tag, or `refs/heads/` prefix. A small orphan branch works; the rebuild reads the file without merging that branch into `integration`. Keep `meta/rerere` separate.
 
-The branch must exist on the fork's immediate upstream parent. A malformed file or missing upstream branch stops the rebuild without publishing. Remove `meta/upstream-base` to return to the upstream default branch. Rebuild to apply the change and check the upstream base badge on the fork page.
+The branch must exist on the fork's immediate upstream parent. A malformed file or missing upstream branch stops the rebuild without publishing. Remove `meta/upstream-base` to return to the upstream default branch. Rebuild to apply the change and check that the upstream base badge on the fork page links to the expected commit. The badge shows the commit SHA, not the branch name, which can identify the project.
 
 ## Match a PR
 
@@ -45,7 +45,7 @@ A terminal PR can retire only a branch at that PR's head SHA. For a mirror, the 
 |---|---|
 | `Forwarded` | The matched upstream PR, if any. A SHA match identifies a mirror. |
 | `Reason` | `temporary` for `pr/*`; `incompatible` for `local/*`, meaning this fork carries the change itself. The prefix does not identify build-only changes. |
-| Last rebuild | The page shows the rebuild time and the upstream base branch and commit. Review, checks and days open are snapshots from that run. |
+| Last rebuild | The page shows the rebuild time and the upstream base commit. Review, checks and days open are snapshots from that run. |
 | Applied upstream | The branch row names the merged PR when the rebuild retires it. The weekly digest links to recent merges. |
 
 The shelf uses green for approved PRs with no reported blockers and gold for other included PRs. Purple marks included fork-only changes. A notch marks a branch not included in that rebuild. Use the text for the reason, not the color.
