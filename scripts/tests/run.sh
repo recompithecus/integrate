@@ -91,7 +91,8 @@ put overlap upstream
 upstream=$(seed rev-parse HEAD)
 seed push -q "$work/upstream.git" main
 
-GITHUB_TOKEN=fixture FIXTURE_AUTH_STATUS=1 rebuild test/fork > "$work/once.json"
+GITHUB_TOKEN=fixture FIXTURE_AUTH_STATUS=1 FIXTURE_PR_PAGES=1 rebuild test/fork > "$work/once.json" 2> "$work/once.err"
+grep -Fq 'retrying in 1s' "$work/once.err"
 first=$(branch integration)
 first_tag=$(fork tag --list 'integration/*' --points-at "$first")
 [[ $first_tag == integration/????-??-??-"${first:0:12}" ]]

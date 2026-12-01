@@ -5,6 +5,17 @@ case "$1:$2" in
   api:repos/test/[Ff]ork) cat "$FIXTURE/repo.json" ;;
   api:users/test) echo User ;;
   'api:--paginate') [[ $3 == 'users/test/repos?type=owner&per_page=100' ]]; jq -c '{id, name, owner: .owner.login, repo: .full_name}' "$FIXTURE/repo.json" ;;
-  pr:list) [[ "$3:$4" == '--repo:test/upstream' ]]; cat "$FIXTURE/prs.json" ;;
+  api:graphql)
+    [[ "$6:$8" == 'owner=test:repo=upstream' && "$4" == *'first: 50'* ]]
+    if [[ ${FIXTURE_PR_PAGES:-0} == 1 && ${12:-} != cursor=next ]]; then
+      if [[ ! -e "$FIXTURE/pr-retried" ]]; then
+        touch "$FIXTURE/pr-retried"
+        echo 'gh: HTTP 504' >&2
+        exit 1
+      fi
+      printf '%s\n' '{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":"next"}}'
+    else
+      jq '{nodes:.,pageInfo:{hasNextPage:false,endCursor:null}}' "$FIXTURE/prs.json"
+    fi ;;
   *) printf 'unexpected gh call: %s\n' "$*" >&2; exit 1 ;;
 esac

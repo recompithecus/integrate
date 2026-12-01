@@ -302,26 +302,78 @@ fn cache_tree(git: &Git) -> Result<String> {
     text(git.bytes(&["write-tree"], None, Some(&index))?)
 }
 
+// Fetch a bounded page at a time: a page of 100 PRs with check rollups can time out.
+const PR_QUERY: &str = r#"
+query($owner: String!, $repo: String!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(states: [OPEN, CLOSED, MERGED], first: 50, after: $cursor,
+                 orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number state url createdAt mergedAt headRefName headRefOid
+        headRepository { name }
+        headRepositoryOwner { login }
+        reviewDecision
+        commits(last: 1) {
+          nodes { commit { statusCheckRollup { contexts(first: 100) {
+            nodes { ... on StatusContext { state } ... on CheckRun { conclusion status } }
+          } } } }
+        }
+      }
+    }
+  }
+}
+"#;
+const PR_PAGE: &str = r#"
+.data.repository.pullRequests
+| .nodes |= map(.reviewDecision //= "" |
+    .statusCheckRollup = (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) |
+    del(.commits))
+"#;
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrPage {
+    nodes: Vec<Pr>,
+    page_info: PrPageInfo,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PrPageInfo {
+    has_next_page: bool,
+    end_cursor: Option<String>,
+}
+
 fn pull_requests(upstream: &str) -> Result<Vec<Pr>> {
-    let fields = "number,state,url,createdAt,mergedAt,headRefName,headRefOid,headRepository,headRepositoryOwner,reviewDecision,statusCheckRollup";
-    let mut limit = 100usize;
+    let (owner, repo) = upstream.split_once('/').ok_or("invalid upstream name")?;
+    let owner = format!("owner={owner}");
+    let repo = format!("repo={repo}");
+    let query = format!("query={PR_QUERY}");
+    let mut prs = Vec::new();
+    let mut cursor = None::<String>;
     loop {
-        let prs: Vec<Pr> = serde_json::from_slice(&gh(&[
-            "pr",
-            "list",
-            "--repo",
-            upstream,
-            "--state",
-            "all",
-            "--limit",
-            &limit.to_string(),
-            "--json",
-            fields,
-        ])?)?;
-        if prs.len() < limit {
+        let mut args = vec!["api", "graphql", "-f", &query, "-f", &owner, "-f", &repo, "--jq", PR_PAGE];
+        let cursor_arg = cursor.as_ref().map(|value| format!("cursor={value}"));
+        if let Some(value) = &cursor_arg {
+            args.extend(["-f", value.as_str()]);
+        }
+        let mut delay = 1;
+        let page: PrPage = loop {
+            match gh(&args) {
+                Ok(bytes) => break serde_json::from_slice(&bytes)?,
+                Err(error) if delay <= 4 && ["HTTP 502", "HTTP 504"].iter().any(|s| error.to_string().contains(s)) => {
+                    eprintln!("GitHub PR query failed; retrying in {delay}s: {error}");
+                    std::thread::sleep(std::time::Duration::from_secs(delay));
+                    delay *= 2;
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        prs.extend(page.nodes);
+        if !page.page_info.has_next_page {
             return Ok(prs);
         }
-        limit = limit.checked_mul(2).ok_or("too many upstream PRs")?;
+        let next = page.page_info.end_cursor.filter(|value| Some(value) != cursor.as_ref());
+        cursor = Some(next.ok_or("GitHub PR query did not advance its cursor")?);
     }
 }
 #[derive(Clone, Copy)]
