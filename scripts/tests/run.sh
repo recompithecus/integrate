@@ -165,6 +165,7 @@ rebuild test/fork > "$work/override.json"
 fork merge-base --is-ancestor "$alternate" integration
 [[ $(fork show integration:runtime) == 'alternate upstream base' ]]
 status | grep -Fq "release/mm8 @ ${alternate:0:12}"
+status | grep -Fq 'This fork combines its upstream base branch with selected changes'
 before_bad_base=$(branch integration)
 put branch nonexistent
 seed push -q "$work/fork.git" meta/upstream-base

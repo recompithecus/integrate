@@ -153,7 +153,7 @@ def fork(root, data):
             lines.append('No branches in this group.')
         lines.append('')
     lines += ['<!-- AUTOGEN:BRANCHES END -->', '', '---', '',
-              f'<sub>This fork combines the upstream default branch with selected changes in <code>integration</code>. <a href="{integration}/blob/HEAD/MAINTAINING.md">How it works</a></sub>', '']
+              f'<sub>This fork combines its upstream base branch with selected changes in <code>integration</code>. <a href="{integration}/blob/HEAD/MAINTAINING.md">How it works</a></sub>', '']
     (root / '.github/README.md').write_text('\n'.join(lines))
 
 

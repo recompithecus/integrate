@@ -23,7 +23,7 @@ type Heads = BTreeMap<String, String>;
 const META: &str = "meta/rerere";
 const BASE_CONFIG: &str = "meta/upstream-base";
 const INTEGRATION: &str = "integration";
-const MARKER: &str = "\n\nfork-integration-v3\n";
+const MARKER: &str = "\n\nfork-integration-v4\n";
 
 #[derive(Deserialize)]
 struct Repo {
