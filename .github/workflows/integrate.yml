@@ -40,7 +40,8 @@ jobs:
       - name: Discover opted-in forks
         id: list
         env:
-          GH_TOKEN: ${{ github.token }}
+          # act can supply INTEGRATE_TOKEN without a workflow token.
+          GH_TOKEN: ${{ github.token || secrets.INTEGRATE_TOKEN }}
           AFTER: ${{ inputs.after || '0' }}
           CYCLE: ${{ inputs.cycle || github.run_id }}
           DEFAULT_OWNER: ${{ github.repository_owner }}
