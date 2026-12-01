@@ -1,0 +1,56 @@
+#!/usr/bin/env nix
+#! nix shell nixpkgs#bash nixpkgs#curl nixpkgs#coreutils nixpkgs#gnused nixpkgs#git --command bash
+# shellcheck shell=bash
+# add-icon SET/NAME...
+#
+# Copies icons into .github/icons/SET/, one light and one dark file each:
+# NAME-light.svg for GitHub's light theme and NAME-dark.svg for its dark one.
+# The README switches them with <picture>, so it loads nothing from a CDN.
+#
+#   lucide/NAME         from lucide-static (ISC), https://lucide.dev/icons/
+#   simple-icons/NAME   from simple-icons (CC0-1.0), https://simpleicons.org/
+#
+# It downloads the pinned versions below once, at maintenance time, and
+# recolours each icon to GitHub's text colour for the theme. Commit the files
+# with the change that first uses the icon. To move to a newer release, change
+# the version, run add-icon again for every icon in .github/icons, and update
+# the versions in .github/icons/README.md.
+#
+# Exit status: 0 on success, 1 when a download fails, 2 on a usage error.
+set -euo pipefail
+
+LUCIDE_VERSION=1.82.0
+SIMPLE_ICONS_VERSION=16.38.1
+# GitHub's default text colour, light and dark (Primer fgColor-default).
+LIGHT='#1f2328'
+DARK='#f0f6fc'
+
+usage() { echo "usage: add-icon SET/NAME... (SET is lucide or simple-icons)" >&2; exit 2; }
+[ $# -gt 0 ] || usage
+
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+for icon in "$@"; do
+  set_name="${icon%%/*}" name="${icon#*/}"
+  [[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || usage
+  case "$set_name" in
+    lucide) url="https://cdn.jsdelivr.net/npm/lucide-static@$LUCIDE_VERSION/icons/$name.svg" ;;
+    simple-icons) url="https://cdn.jsdelivr.net/npm/simple-icons@$SIMPLE_ICONS_VERSION/icons/$name.svg" ;;
+    *) usage ;;
+  esac
+  svg="$(curl -fsSL "$url")" || { echo "add-icon: cannot download $url" >&2; exit 1; }
+  dir="$root/.github/icons/$set_name"
+  mkdir -p "$dir"
+  for theme in light dark; do
+    colour="$LIGHT"
+    [ "$theme" = dark ] && colour="$DARK"
+    case "$set_name" in
+      # Lucide draws with stroke="currentColor", which an <img> resolves to
+      # black. Keep its licence comment; drop the class.
+      lucide) printf '%s\n' "$svg" | sed -e "s/currentColor/$colour/g" -e '/^  class="/d' ;;
+      # Simple Icons draws one path with no fill, which is black.
+      simple-icons) printf '%s\n' "$svg" | sed -e "s|<svg |<svg fill=\"$colour\" |" ;;
+    esac > "$dir/$name-$theme.svg"
+  done
+  echo "add-icon: wrote .github/icons/$set_name/$name-{light,dark}.svg"
+done

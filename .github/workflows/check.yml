@@ -1,0 +1,18 @@
+name: Check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - run: ./scripts/tests/run.sh
+      - run: ./scripts/lint-readme
+      - run: nix shell nixpkgs#actionlint nixpkgs#shellcheck -c actionlint
+      - run: nix shell nixpkgs#shellcheck -c shellcheck scripts/discover-forks scripts/publish-status scripts/add-icon scripts/tests/run.sh scripts/tests/fixtures/gh

@@ -1,0 +1,152 @@
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#python3 --command python3
+"""Generate a hub README from scan results or a fork README from rebuild data."""
+import argparse
+from html import escape
+import json
+from pathlib import Path
+import re
+import sys
+from urllib.parse import quote
+
+PALETTES = {
+    'light': ('#ffffff', '#f6f8fa', '#d0d7de', '#4f805a', '#a27634', '#a65c69', '#746489'),
+    'dark': ('#161b22', '#0d1117', '#30363d', '#8db99a', '#c9a36a', '#cc8796', '#ad9bc7'),
+}
+STATES = ('ready', 'waiting', 'left-out', 'local')
+START = '<!-- AUTOGEN:STATUS START (scripts/update-readme writes this block) -->'
+END = '<!-- AUTOGEN:STATUS END -->'
+
+
+def shelf(entries, theme):
+    top, bottom, rail, *colors = PALETTES[theme]
+    rows = [entries[n:n + 18] for n in range(0, len(entries), 18)] or [[]]
+    height = 70 + 130 * len(rows)
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 {height}" width="1200" height="{height}">',
+           f'<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs>',
+           f'<rect width="1200" height="{height}" rx="16" fill="url(#g)"/>']
+    for row, items in enumerate(rows):
+        base = 150 + row * 130
+        svg.append(f'<path d="M60 {base}H1140" stroke="{rail}" stroke-width="3" stroke-linecap="round"/>')
+        widths = [34 + 6 * (sum(name.encode()) % 4) for name, _ in items]
+        x = (1200 - sum(widths) - 8 * max(0, len(items) - 1)) / 2
+        for (name, state), w in zip(items, widths):
+            h = 52 + sum(name.encode()) % 25
+            y = base - h
+            color = colors[STATES.index(state)]
+            svg.append(f'<rect x="{x:g}" y="{y}" width="{w}" height="{h}" rx="5" fill="{color}" fill-opacity=".85"/>')
+            svg.append(f'<rect x="{x + 5:g}" y="{y + 8}" width="{w - 10}" height="4" rx="2" fill="{top}" fill-opacity=".55"/>')
+            if state == 'left-out':
+                svg.append(f'<path d="M{x + w - 12:g} {y}h12v12Z" fill="{top}"/>')
+            x += w + 8
+    return '\n'.join([*svg, '</svg>', ''])
+
+
+def assets(root, entries):
+    path = root / '.github/assets'
+    path.mkdir(parents=True, exist_ok=True)
+    for theme in PALETTES:
+        (path / f'integration-hero-{theme}.svg').write_text(shelf(entries, theme))
+
+
+def badge(label, value, link=None):
+    def encode(s):
+        return quote(str(s).replace('_', '__').replace('-', '--'), safe='')
+    img = (f'<img alt="{escape(label)}: {escape(str(value))}" '
+           f'src="https://img.shields.io/badge/{encode(label)}-{encode(value)}-555?style=flat-square&amp;color=555">')
+    return f'<a href="{escape(link)}">{img}</a>' if link else img
+
+
+def picture(path, alt, width='100%'):
+    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="{path}-dark.svg">'
+            f'<img alt="{alt}" src="{path}-light.svg" width="{width}"></picture>')
+
+
+def repo_url(repo):
+    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', repo):
+        raise ValueError(f'Invalid GitHub repository: {repo!r}')
+    return f'https://github.com/{repo}'
+
+
+def code(text):
+    return '<code>' + escape(text) + '</code>'
+
+
+def fork(root, data):
+    upstream = repo_url(data['upstream'])
+    integration = repo_url(data['central'])
+    stamp = data['rebuilt'][:16].replace('T', ' ') + ' UTC'
+    rows = data['branches']
+    assets(root, [(r['branch'], r['state']) for r in rows])
+    hero = picture('assets/integration-hero', 'One box per branch on a shelf; a notch marks a branch left out.')
+    badges = ' '.join((badge('upstream base', data['base'][:12], f'{upstream}/commit/{data["base"]}'),
+                       badge('last rebuild', stamp),
+                       badge('branches included', sum(r['included'] for r in rows))))
+    desc = ' '.join((data['description'] or 'No upstream description.').split())
+    name = escape(data['upstream'].split('/')[1])
+    lines = [f'<p align="center">{hero}</p>', '',
+             f'<h1 align="center">{name}</h1>', '', f'<p align="center">{escape(desc)}</p>', '',
+             f'<p align="center">{badges}</p>', '',
+             f'<p align="center"><a href="{upstream}">Upstream project</a></p>', '', '---', '',
+             '<!-- AUTOGEN:BRANCHES START (scripts/update-readme writes this block) -->', '']
+    for prefix, heading, reason in [('pr/', 'Upstream changes', 'temporary'), ('local/', 'Fork-only changes', 'incompatible')]:
+        lines.extend([f'## {heading}', ''])
+        group = [r for r in rows if r['branch'].startswith(prefix)]
+        for row in group:
+            pr = row['pr']
+            forwarded = 'not sent upstream' if prefix == 'local/' else 'no matching PR'
+            status = []
+            if pr:
+                forwarded = f'<a href="{upstream}/pull/{int(pr["number"])}">PR #{int(pr["number"])}</a>'
+                if pr['mirror']:
+                    forwarded += ' (SHA match)'
+                status += [escape(pr['state']), escape(pr['review']), 'Checks: ' + escape(pr['checks'])]
+                if pr['days'] is not None:
+                    days = pr['days']
+                    status.append(f'{days} day{"" if days == 1 else "s"} open')
+            status = ['Forwarded: ' + forwarded, *status, 'Reason: ' + reason, escape(row['decision'])]
+            lines.append(f'- {code(row["branch"])}<br><sub>{" · ".join(status)}</sub>')
+        if not group:
+            lines.append('No branches in this group.')
+        lines.append('')
+    lines += ['<!-- AUTOGEN:BRANCHES END -->', '', '---', '',
+              f'<sub>This fork combines the upstream default branch with selected changes in <code>integration</code>. <a href="{integration}/blob/HEAD/MAINTAINING.md">How it works</a></sub>', '']
+    (root / '.github/README.md').write_text('\n'.join(lines))
+
+
+def hub(root, data):
+    readme = root / 'README.md'
+    text = readme.read_text()
+    if text.count(START) != 1 or text.count(END) != 1:
+        raise ValueError('README needs one pair of status markers')
+    before, after = text.split(START)
+    _, tail = after.split(END)
+    rows = []
+    entries = []
+    for row in sorted(data['forks'], key=lambda row: row['repo'].casefold()):
+        name, state = row['repo'], row['state']
+        href = repo_url(name)
+        entries.append((name, state))
+        rows.append(f'- **[{name}]({href})**<br><sub>{escape(row["status"])}</sub>')
+    run = data.get('run')
+    if run:
+        url = repo_url(data['central']) + f'/actions/runs/{int(run)}'
+        stamp = data['checked'].replace('T', ' ').removesuffix('Z') + ' UTC'
+        intro = f'[{escape(data["phase"])}]({url}) · {stamp}'
+    else:
+        intro = 'No workflow run recorded yet.'
+    if not rows:
+        rows = ['No forks in the inventory.']
+    assets(root, entries)
+    readme.write_text(before + START + '\n\n' + intro + '\n\n' + '\n'.join(rows) + '\n\n' + END + tail)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('page', choices=('hub', 'fork'))
+    parser.add_argument('directory', type=Path)
+    args = parser.parse_args()
+    {'hub': hub, 'fork': fork}[args.page](args.directory, json.load(sys.stdin))
+
+
+if __name__ == '__main__':
+    main()

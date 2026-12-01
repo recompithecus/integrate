@@ -1,0 +1,91 @@
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#python3 --command python3
+"""Check the README conventions shared by the hub and fork pages."""
+import argparse
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+from urllib.parse import parse_qs, urlsplit
+
+
+class Images(HTMLParser):
+    def __init__(self, path, hero_end):
+        super().__init__()
+        self.path = path
+        self.hero_end = hero_end
+        self.dark = None
+        self.hero_art = False
+        self.errors = []
+
+    def fail(self, message):
+        self.errors.append(f'{self.path}:{self.getpos()[0]}: {message}')
+
+    def svg(self, src):
+        if urlsplit(src).scheme or not src.endswith('.svg'):
+            return
+        path = self.path.parent / src
+        if not path.is_file():
+            self.fail(f'missing image: {src}')
+        elif re.search(r'<(?:text|foreignObject)\b', path.read_text(), re.I):
+            self.fail(f'image draws text: {src}')
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'picture':
+            self.dark = False
+        if tag == 'source' and self.dark is not None and attrs.get('media') == '(prefers-color-scheme: dark)':
+            self.dark = True
+            self.svg(attrs.get('srcset', ''))
+        if tag != 'img':
+            return
+        src = attrs.get('src', '')
+        if not (attrs.get('alt') or '').strip():
+            self.fail('image without alt text')
+        if not src:
+            self.fail('image without src')
+        if '#gh-' in src or (re.search(r'-(?:light|dark)\.', src) and not self.dark):
+            self.fail('use a picture with a dark source for themed images')
+        hero = self.getpos()[0] < self.hero_end
+        url = urlsplit(src)
+        if url.hostname == 'img.shields.io':
+            query = parse_qs(url.query)
+            if not hero or query.get('style') != ['flat-square'] or query.get('color') != ['555']:
+                self.fail('keep flat-square grey badges in the hero')
+        elif hero:
+            if self.hero_art or not self.dark:
+                self.fail('the hero can only have one illustration besides badges')
+            self.hero_art = True
+        self.svg(src)
+
+    def handle_endtag(self, tag):
+        if tag == 'picture':
+            self.dark = None
+
+
+def lint(path):
+    text = path.read_text()
+    lines = text.splitlines()
+    end = lines.index('---') + 1 if '---' in lines else len(lines) + 1
+    parser = Images(path, end)
+    parser.feed(text)
+    errors = parser.errors
+    hero = '\n'.join(lines[:end - 1])
+    if len(re.findall(r'^# |<h1\b', hero, re.M)) != 1 or not parser.hero_art:
+        errors.append(f'{path}: use one title and one illustration in the hero')
+    if re.search(r'^(?:## |[-*] |\||>)|<(?:table|details|video|ul|ol)\b', hero, re.M):
+        errors.append(f'{path}: keep headings, lists, quotes and tables below the hero')
+    markers = re.findall(r'^<!-- AUTOGEN:([A-Z]+) (START|END)\b.* -->$', text, re.M)
+    if markers not in [[('STATUS', 'START'), ('STATUS', 'END')], [('BRANCHES', 'START'), ('BRANCHES', 'END')]]:
+        errors.append(f'{path}: expected one matched pair of AUTOGEN markers')
+    return errors
+
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument('readme', type=Path, nargs='?', default=Path('README.md'))
+    errors = lint(args.parse_args().readme)
+    if errors:
+        args.exit(1, '\n'.join(errors) + '\n')
+
+
+if __name__ == '__main__':
+    main()

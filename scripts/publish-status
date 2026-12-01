@@ -1,0 +1,46 @@
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#bash nixpkgs#git nixpkgs#gh nixpkgs#jq nixpkgs#python3 nixpkgs#coreutils nixpkgs#findutils --command bash
+# shellcheck shell=bash
+set -euo pipefail
+
+scan=$1
+status=$2
+scripts=$(cd -- "$(dirname -- "$0")" && pwd)
+default=$(gh api "repos/$CENTRAL" --jq '.default_branch')
+git -c credential.helper='!gh auth git-credential' clone -q --depth 1 --branch "$default" "https://github.com/$CENTRAL.git" "$status"
+cd "$status"
+git config user.name 'github-actions[bot]'
+git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+git config credential.helper '!gh auth git-credential'
+mkdir -p .github/status/reports
+if [[ "$DISCOVERY" == success ]]; then
+  cp "$scan/inventory/inventory.json" .github/status/inventory.json
+fi
+for new in "$scan"/report-*/report.json; do
+  [[ -f "$new" ]] || continue
+  id=${new%/report.json}; id=${id##*-}
+  [[ $id =~ ^[0-9]+$ ]]
+  jq --arg cycle "$CYCLE" '. + {cycle: $cycle}' "$new" > ".github/status/reports/$id.json"
+done
+inventory=.github/status/inventory.json
+if [[ ! -f "$inventory" ]]; then printf '[]\n' > "$inventory"; fi
+stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+phase='Scan complete'
+if [[ "$DISCOVERY" != success ]]; then phase='Discovery failed';
+elif [[ -n "$MORE" ]]; then phase='Scan in progress';
+elif [[ "$REBUILDS" == failure ]]; then phase='Scan complete with rebuild failures'; fi
+jq -n --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+  --arg checked "$stamp" --arg phase "$phase" --arg central "$CENTRAL" \
+  '{run: $run, attempt: $attempt, checked: $checked, phase: $phase, central: $central}' > .github/status/last-run.json
+find .github/status/reports -name '*.json' -type f -exec cat {} + | jq -s '.' > "$status-reports.json"
+jq -n --slurpfile inventory "$inventory" --slurpfile reports "$status-reports.json" \
+  --slurpfile run .github/status/last-run.json --arg cycle "$CYCLE" --arg more "$MORE" \
+  --arg discovery "$DISCOVERY" -f "$scripts/status-page.jq" > .github/status/page.json
+python3 "$scripts/update-readme" hub "$status" < .github/status/page.json
+if [[ "$DISCOVERY" == success && -z "$MORE" ]]; then
+  since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+  jq -nr --arg cycle "$CYCLE" --arg since "$since" --slurpfile inventory "$inventory" \
+    -f "$scripts/digest.jq" < <(jq -c '.[]' "$status-reports.json") > .github/status/digest.md
+fi
+git add -- README.md .github/assets .github/status
+git commit -qm "Record integration run $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+git push -q origin "HEAD:refs/heads/$default"

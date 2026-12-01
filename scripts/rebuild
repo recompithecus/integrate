@@ -1,4 +1,4 @@
-#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#rust-script nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git nixpkgs#gh --command rust-script
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#rust-script nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#git nixpkgs#gh nixpkgs#python3 --command rust-script
 //! ```cargo
 //! [dependencies]
 //! chrono = { version = "0.4", features = ["serde"] }
@@ -23,12 +23,14 @@ type Heads = BTreeMap<String, String>;
 const META: &str = "meta/rerere";
 const INTEGRATION: &str = "integration";
 const STATUS: &str = ".github/README.md";
-const MARKER: &str = "\n\nrecomp-integration-v1\n";
+const MARKER: &str = "\n\nfork-integration-v2\n";
 
 #[derive(Deserialize)]
 struct Repo {
     full_name: String,
     default_branch: String,
+    #[serde(default)]
+    description: Option<String>,
 }
 #[derive(Deserialize)]
 struct Fork {
@@ -87,6 +89,8 @@ struct Inputs {
     base: String,
     heads: Heads,
     cache_tree: String,
+    #[serde(default)]
+    description: Option<String>,
     // Match identity/state changes even when no Git ref moved (e.g. a new PR).
     prs: BTreeMap<String, (u64, String)>,
 }
@@ -150,9 +154,9 @@ impl Git<'_> {
                 "-c",
                 "credential.helper=!gh auth git-credential",
                 "-c",
-                "user.name=recomp-integration[bot]",
+                "user.name=fork-integration[bot]",
                 "-c",
-                "user.email=recomp-integration[bot]@users.noreply.github.com",
+                "user.email=fork-integration[bot]@users.noreply.github.com",
                 "-c",
                 "core.hooksPath=/dev/null",
                 "-c",
@@ -425,14 +429,12 @@ fn match_inputs(map: &BTreeMap<String, Match>) -> BTreeMap<String, (u64, String)
         })
         .collect()
 }
-fn cell(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('|', "&#124;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('`', "&#96;")
-        .replace('\n', " ")
-        .replace('\r', " ")
+fn words(s: &str) -> String {
+    let mut text = s.to_ascii_lowercase().replace('_', " ");
+    if let Some(first) = text.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    text
 }
 fn check_summary(pr: &Pr) -> String {
     let statuses = pr
@@ -452,7 +454,7 @@ fn check_summary(pr: &Pr) -> String {
     }
     statuses
         .iter()
-        .map(|(state, n)| format!("{n} {}", cell(state)))
+        .map(|(state, n)| format!("{n} {}", words(state)))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -479,18 +481,17 @@ impl Changes {
         git.git(&args)
     }
 }
-fn finalize(git: &Git, snapshot: &Snapshot, readme: &str) -> Result<String> {
-    let blob = text(git.bytes(
-        &["hash-object", "-w", "--stdin"],
-        Some(readme.as_bytes()),
-        None,
-    )?)?;
-    git.git(&[
-        "update-index",
-        "--add",
-        "--cacheinfo",
-        &format!("100644,{blob},{STATUS}"),
-    ])?;
+fn finalize(git: &Git, snapshot: &Snapshot, page: &Value) -> Result<String> {
+    let generated = tempfile::tempdir()?;
+    let renderer = Path::new(env!("RUST_SCRIPT_PATH"))
+        .parent().ok_or("cannot locate scripts")?.join("update-readme");
+    checked(command(Command::new("python3").arg(renderer).arg("fork").arg(generated.path()),
+        Some(&serde_json::to_vec(page)?))?, "render fork README")?;
+    for path in [STATUS, ".github/assets/integration-hero-light.svg", ".github/assets/integration-hero-dark.svg"] {
+        let blob = text(git.bytes(&["hash-object", "-w", "--stdin"],
+            Some(&fs::read(generated.path().join(path))?), None)?)?;
+        git.git(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{path}")])?;
+    }
     let tree = git.get(&["write-tree"])?;
     let msg = format!(
         "Write integration status{MARKER}{}\n",
@@ -503,7 +504,7 @@ fn finalize(git: &Git, snapshot: &Snapshot, readme: &str) -> Result<String> {
     )?)
 }
 
-fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Result<Report> {
+fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integration_only: bool) -> Result<Report> {
     let url = format!("https://github.com/{}.git", fork.repo.full_name);
     let source = format!("https://github.com/{}.git", upstream.full_name);
     git.git(&["init", "--quiet"])?;
@@ -548,13 +549,12 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Resul
         Vec::new()
     };
     let old_integration = all_heads.get(INTEGRATION);
-    let previous: Option<Snapshot> = match old_integration {
-        Some(sha) => git
-            .get(&["show", "-s", "--format=%B", sha])?
-            .split_once(MARKER)
-            .and_then(|(_, data)| serde_json::from_str(data).ok()),
-        None => None,
-    };
+    let previous_message = old_integration.map(|sha| git.get(&["show", "-s", "--format=%B", sha])).transpose()?;
+    // Read the previous report and mirror associations across renderer versions.
+    let previous: Option<Snapshot> = previous_message.as_deref()
+        .filter(|message| message.starts_with("Write integration status\n\n"))
+        .and_then(|message| message.lines().last())
+        .and_then(|line| serde_json::from_str(line).ok());
     let candidates = matches(
         &prs,
         &fork.repo.full_name,
@@ -565,10 +565,12 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Resul
         base,
         heads: heads.clone(),
         cache_tree: old_tree.clone(),
+        description: upstream.description.clone(),
         prs: match_inputs(&candidates),
     };
     if let Some(snapshot) = &previous {
-        if snapshot.inputs == inputs && old_meta.is_some() {
+        if snapshot.inputs == inputs && old_meta.is_some()
+            && previous_message.as_deref().is_some_and(|m| m.contains(MARKER)) {
             eprintln!("{}: no-op (same inputs)", fork.repo.full_name);
             return Ok(snapshot.report.clone());
         }
@@ -623,7 +625,7 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Resul
                 {
                     decisions.insert(
                         branch.clone(),
-                        format!("Left out: `{}` already exists or collides", cell(&local)),
+                        format!("Left out: {local} already exists or collides"),
                     );
                     continue;
                 }
@@ -633,7 +635,7 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Resul
                 changes.edit(branch, "", Some(&sha));
                 heads.insert(local.clone(), sha);
                 heads.remove(branch);
-                decisions.insert(branch.clone(), format!("Moved to `{}`", cell(&local)));
+                decisions.insert(branch.clone(), format!("Moved to {local}"));
             }
             State::Open => {
                 if matches!(association, Match::Direct(_)) && !git.ancestor(&inputs.base, &sha)? {
@@ -662,72 +664,48 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Resul
         };
         decisions.insert(branch, decision.into());
     }
-    let mut readme = format!("# {} integration status\n\nThis fork combines open patches for [{}](https://github.com/{}) with fork-only changes. Use `integration` for the combined result. See the [fork convention](https://github.com/recompithecus/integrate).\n\n- Last rebuild: `{}`\n- Upstream base: [`{}`](https://github.com/{}/commit/{}) (`{}`)\n\n## Upstream patches\n\n| Branch | Upstream PR | State | Review | Checks | Days open | Integration |\n| --- | --- | --- | --- | --- | ---: | --- |\n",
-        cell(&fork.repo.full_name), cell(&upstream.full_name), upstream.full_name, now.to_rfc3339(), inputs.base, upstream.full_name, inputs.base, cell(&upstream.default_branch));
-    if candidates.is_empty() {
-        readme.push_str("| — | — | — | — | — | — | No `pr/*` branches |\n");
-    }
+    let mut branches = Vec::new();
     for (branch, association) in &candidates {
-        let (link, review, checks, days) = association.pr().map_or_else(
-            || ("—".into(), "—".into(), "—".into(), "—".into()),
-            |pr| {
-                let link = format!(
-                    "[#{}]({}){}",
-                    pr.number,
-                    pr.url,
-                    if matches!(association, Match::Migration(_)) {
-                        " (SHA match)"
-                    } else {
-                        ""
-                    }
-                );
-                let days = if pr.state == State::Open {
-                    now.signed_duration_since(pr.created_at)
-                        .num_days()
-                        .max(0)
-                        .to_string()
-                } else {
-                    "—".into()
-                };
-                (
-                    link,
-                    if pr.review_decision.is_empty() {
-                        "None reported".into()
-                    } else {
-                        cell(&pr.review_decision)
-                    },
-                    check_summary(pr),
-                    days,
-                )
-            },
-        );
+        let pr = association.pr().map(|pr| serde_json::json!({
+            "number": pr.number,
+            "mirror": matches!(association, Match::Migration(_)),
+            "state": association.name(),
+            "review": if pr.review_decision.is_empty() { "No review".into() } else { words(&pr.review_decision) },
+            "checks": check_summary(pr).to_ascii_lowercase(),
+            "days": (pr.state == State::Open).then(|| now.signed_duration_since(pr.created_at).num_days().max(0)),
+        }));
         let decision = &decisions[branch];
         if heads.contains_key(branch) && decision.starts_with("Left out:") {
             left_out.push(format!("{branch}: {decision}"));
         }
-        readme.push_str(&format!(
-            "| `{}` | {link} | {} | {review} | {checks} | {days} | {decision} |\n",
-            cell(branch),
-            association.name()
-        ));
+        let included = decision == "Included";
+        let state = if !included { "left-out" }
+            else if association.pr().is_some_and(|p| p.review_decision == "APPROVED"
+                && p.status_check_rollup.iter().all(|check| {
+                    matches!(check["conclusion"].as_str().or_else(|| check["state"].as_str()), Some("SUCCESS" | "NEUTRAL" | "SKIPPED"))
+                })) { "ready" } else { "waiting" };
+        branches.push(serde_json::json!({"branch": branch, "pr": pr, "decision": decision, "included": included, "state": state}));
     }
-    readme.push_str("\n## Fork-only changes\n\n| Branch | Integration |\n| --- | --- |\n");
-    let mut local_rows = 0;
     for (branch, sha) in heads.iter().filter(|(r, _)| r.starts_with("local/")) {
-        let decision = if git.merge(sha, branch)? {
-            "Included"
-        } else {
-            "Left out: merge conflict"
-        };
-        if decision != "Included" {
+        let included = git.merge(sha, branch)?;
+        let decision = if included { "Included" } else { "Left out: merge conflict" };
+        if !included {
             left_out.push(format!("{branch}: {decision}"));
         }
-        readme.push_str(&format!("| `{}` | {decision} |\n", cell(branch)));
-        local_rows += 1;
+        let state = if included { "local" } else { "left-out" };
+        branches.push(serde_json::json!({"branch": branch, "pr": null, "decision": decision, "included": included, "state": state}));
     }
-    if local_rows == 0 {
-        readme.push_str("| — | No `local/*` branches |\n");
+    if integration_only && !changes.specs.is_empty() {
+        return Err("--integration-only cannot change PR or local refs".into());
     }
+    let page = serde_json::json!({
+        "central": std::env::var("INTEGRATE_REPOSITORY").unwrap_or_else(|_| "recompithecus/integrate".into()),
+        "upstream": upstream.full_name,
+        "description": upstream.description,
+        "base": inputs.base,
+        "rebuilt": now,
+        "branches": branches,
+    });
     inputs.prs = match_inputs(&matches(
         &prs,
         &fork.repo.full_name,
@@ -763,13 +741,15 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>) -> Resul
             merged,
         },
     };
-    let integration = finalize(git, &snapshot, &readme)?;
+    let integration = finalize(git, &snapshot, &page)?;
     changes.edit(
         INTEGRATION,
         &integration,
         Some(old_integration.map_or("", String::as_str)),
     );
-    if git.get(&["ls-remote", "--refs", &url, &tag])?.is_empty() {
+    if integration_only {
+        eprintln!("Skipping tag publication (--integration-only)");
+    } else if git.get(&["ls-remote", "--refs", &url, &tag])?.is_empty() {
         changes.specs.push(format!("{integration}:{tag}"));
     } else {
         eprintln!("Keeping immutable tag {tag} (same UTC day and upstream base)");
@@ -796,7 +776,7 @@ fn valid_repo(name: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
 }
-fn run(name: &str) -> Result<()> {
+fn run(name: &str, integration_only: bool) -> Result<()> {
     let fork: Fork = serde_json::from_slice(&gh(&["api", &format!("repos/{name}")])?)?;
     let upstream = fork
         .parent
@@ -805,7 +785,7 @@ fn run(name: &str) -> Result<()> {
     if !fork.fork
         || fork.private
         || fork.archived
-        || !fork.topics.iter().any(|t| t == "recomp-integration")
+        || !fork.topics.iter().any(|t| t == "fork-integration")
         || !valid_repo(&fork.repo.full_name)
         || !valid_repo(&upstream.full_name)
         || !fork.repo.full_name.eq_ignore_ascii_case(name)
@@ -820,7 +800,7 @@ fn run(name: &str) -> Result<()> {
         return Err("not an eligible fork, or default branch is a managed side branch".into());
     }
     let work = tempfile::Builder::new()
-        .prefix("recomp-integration-")
+        .prefix("fork-integration-")
         .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .tempdir()?;
     let mut signals = signal_hook::iterator::Signals::new([
@@ -835,7 +815,7 @@ fn run(name: &str) -> Result<()> {
             std::process::exit(128 + signal);
         }
     });
-    let report = rebuild(&Git(work.path()), &fork, upstream, Utc::now())?;
+    let report = rebuild(&Git(work.path()), &fork, upstream, Utc::now(), integration_only)?;
     println!("{}", serde_json::to_string(&report)?);
     Ok(())
 }
@@ -912,15 +892,15 @@ mod tests {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [name] = args.as_slice() else {
-        eprintln!("Usage: rebuild OWNER/REPO");
-        return ExitCode::from(2);
+    let (name, integration_only) = match args.as_slice() {
+        [name] if valid_repo(name) => (name, false),
+        [flag, name] if flag == "--integration-only" && valid_repo(name) => (name, true),
+        _ => {
+            eprintln!("Usage: rebuild [--integration-only] OWNER/REPO");
+            return ExitCode::from(2);
+        }
     };
-    if !valid_repo(name) {
-        eprintln!("Usage: rebuild OWNER/REPO");
-        return ExitCode::from(2);
-    }
-    match run(name) {
+    match run(name, integration_only) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{name}: {e}");

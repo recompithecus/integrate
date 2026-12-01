@@ -1,0 +1,24 @@
+#!/usr/bin/env -S nix --extra-experimental-features "nix-command flakes" shell nixpkgs#bash nixpkgs#gh nixpkgs#jq --command bash
+# shellcheck shell=bash
+set -euo pipefail
+
+[[ $AFTER =~ ^(0|[1-9][0-9]*)$ && $CYCLE =~ ^[1-9][0-9]*$ ]]
+read -ra owners <<< "${FORK_OWNERS:-$DEFAULT_OWNER}"
+{
+  for owner in "${owners[@]}"; do
+    [[ $owner =~ ^[A-Za-z0-9-]+$ ]]
+    case $(gh api "users/$owner" --jq '.type') in
+      Organization) endpoint="orgs/$owner/repos?type=public" ;;
+      User) endpoint="users/$owner/repos?type=owner" ;;
+      *) printf 'Unsupported owner: %s\n' "$owner" >&2; exit 1 ;;
+    esac
+    gh api --paginate "$endpoint&per_page=100" \
+      --jq '.[] | select(.fork and (.private|not) and (.archived|not) and (.topics|index("fork-integration"))) | {id, name, owner: .owner.login, repo: .full_name}'
+  done
+} | jq -s 'unique_by(.id)' > inventory.json
+batch=$(jq -c --argjson after "$AFTER" '[.[] | select(.id > $after)] | .[:65]' inventory.json)
+{
+  printf 'matrix=%s\n' "$(jq -c '.[0:64]' <<< "$batch")"
+  printf 'more=%s\n' "$(jq -r 'if length > 64 then .[63].id else "" end' <<< "$batch")"
+  printf 'cycle=%s\n' "$CYCLE"
+} >> "$GITHUB_OUTPUT"
