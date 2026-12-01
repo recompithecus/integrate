@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 case "$1:$2" in
-  api:repos/test/fork) cat "$FIXTURE/repo.json" ;;
+  auth:status) [[ "${FIXTURE_AUTH_STATUS:-0}" == 0 ]] ;;
+  api:repos/test/[Ff]ork) cat "$FIXTURE/repo.json" ;;
+  api:users/test) echo User ;;
+  'api:--paginate') [[ $3 == 'users/test/repos?type=owner&per_page=100' ]]; jq -c '{id, name, owner: .owner.login, repo: .full_name}' "$FIXTURE/repo.json" ;;
   pr:list) [[ "$3:$4" == '--repo:test/upstream' ]]; cat "$FIXTURE/prs.json" ;;
   *) printf 'unexpected gh call: %s\n' "$*" >&2; exit 1 ;;
 esac

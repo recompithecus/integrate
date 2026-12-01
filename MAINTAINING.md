@@ -20,7 +20,16 @@ flowchart TD
 
 The rebuild matches an open PR by its fork and `pr/*` branch. If it finds one, it fast-forwards the branch with a merge from upstream when possible.
 
-To mirror a PR from another fork, copy its exact head commit to `pr/<topic>`. A unique open PR with that SHA counts. The rebuild does not advance a mirror. Copy its new head if the PR changes.
+To mirror an open PR from another fork, copy its exact head commit to `pr/<topic>`. In a Git checkout, replace `UPSTREAM_OWNER/UPSTREAM_REPO`, `NUMBER`, `OWNER/REPO`, and `TOPIC`:
+
+```sh
+sha=$(gh pr view NUMBER --repo UPSTREAM_OWNER/UPSTREAM_REPO --json headRefOid --jq .headRefOid) &&
+  git fetch https://github.com/UPSTREAM_OWNER/UPSTREAM_REPO.git refs/pull/NUMBER/head &&
+  test "$(git rev-parse FETCH_HEAD)" = "$sha" &&
+  git push https://github.com/OWNER/REPO.git "$sha:refs/heads/pr/TOPIC"
+```
+
+If the fetched SHA differs, read the PR head again before you retry. Do not merge or rebase the mirror. A unique open PR with that SHA counts. Check for `SHA match` on the fork page after the rebuild. The rebuild does not advance a mirror. Copy its new head if the PR changes.
 
 A terminal PR can retire only a branch at that PR's head SHA. For a mirror, the rebuild must also have seen the match before. A merged PR retires the branch. A closed PR moves it to `local/<topic>`. If the local name collides with different work, the rebuild keeps both refs and reports the collision.
 
@@ -44,11 +53,42 @@ The shelf uses green for approved PRs with no reported blockers and gold for oth
 
 ## Rebuild and report
 
-Run `./scripts/rebuild OWNER/REPO` with Nix and an authenticated `gh`. The script writes JSON to stdout and progress to stderr. With unchanged inputs it does not push. Review, check, or age changes alone do not trigger a rebuild.
+The rebuild writes JSON to stdout and progress to stderr. With unchanged inputs, the fork rebuild does not push. Review, check, or age changes alone do not trigger a rebuild.
 
 A rebuild sends ref changes in one atomic push. It leases `integration`, fast-forwards open PR branches, and tags the result as `integration/<UTC date>-<12-char upstream SHA>`. A second rebuild with the same date and base keeps the first tag. `--integration-only` refuses changes to `pr/*` and `local/*`, and skips tag publication.
 
-Each run commits a heartbeat and the generated fork list to the hub's default branch. The workflow batches discovery at 64 forks per job matrix. It keeps reports from earlier batches for the weekly digest, which lists recent merges, branches left out, and missing reports. GitHub can disable scheduled workflows after 60 days without repository activity. The heartbeat keeps activity on the default branch, but it cannot restart a disabled schedule.
+A full workflow run still commits a heartbeat and the fork list to the hub, even if no fork changes. Set `dry_run` to skip the hub status push and digest. Fork rebuilds still push when needed. A run with `fork` set leaves the hub status and digest alone. A full scan updates both. A multi-batch `dry_run` passes that setting to each continuation.
+
+The workflow batches discovery at 64 forks per job matrix. It keeps reports from earlier batches for the weekly digest, which lists recent merges, branches left out, and missing reports. GitHub can disable scheduled workflows after 60 days without repository activity. The heartbeat keeps activity on the default branch, but it cannot restart a disabled schedule.
+
+## Run locally
+
+Use Nix and a full checkout of this hub, including `.github/icons`. Run the commands from the checkout root. Use a GitHub account with write access to the fork.
+
+The scripts use `gh` from their Nix shebangs. If neither `GH_TOKEN` nor `GITHUB_TOKEN` has a value, they check `gh auth status --hostname github.com`. If that check fails, export the token from an authenticated `gh` before you retry:
+
+```sh
+export GH_TOKEN=$(gh auth token)
+```
+
+To discover and rebuild one fork, replace `OWNER/REPO` below. The discovery script writes `inventory.json` in its working directory and appends the matrix to `GITHUB_OUTPUT`.
+
+```sh
+hub=$PWD
+work=$(mktemp -d)
+(
+  cd "$work" &&
+    FORK=OWNER/REPO AFTER=0 CYCLE=1 GITHUB_OUTPUT="$work/outputs" "$hub/scripts/discover-forks" &&
+    repo=$(nix shell nixpkgs#jq -c jq -er '.[0].repo' inventory.json) &&
+    "$hub/scripts/rebuild" "$repo"
+)
+```
+
+Read `matrix` in `$work/outputs` to see the workflow's rebuild inputs. For an owner scan, omit `FORK` and set `DEFAULT_OWNER` to the hub owner. Set `FORK_OWNERS` to override it with a space-separated list. If `more` contains a cursor, pass it as `AFTER` with the same numeric `CYCLE` and a fresh output file.
+
+If you already know the fork, run `scripts/rebuild OWNER/REPO` directly. The scripts in these examples do not publish hub status or a digest.
+
+Optional: `act workflow_dispatch -W .github/workflows/integrate.yml --input fork=OWNER/REPO -s INTEGRATE_TOKEN` needs a container runtime and reads `INTEGRATE_TOKEN` from the environment.
 
 ## Scripts
 

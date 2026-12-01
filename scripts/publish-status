@@ -5,6 +5,9 @@ set -euo pipefail
 scan=$1
 status=$2
 scripts=$(cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=scripts/require-gh-auth.sh
+source "$scripts/require-gh-auth.sh"
+require_gh_auth
 default=$(gh api "repos/$CENTRAL" --jq '.default_branch')
 git -c credential.helper='!gh auth git-credential' clone -q --depth 1 --branch "$default" "https://github.com/$CENTRAL.git" "$status"
 cd "$status"

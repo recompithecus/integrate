@@ -15,4 +15,4 @@ jobs:
       - run: ./scripts/tests/run.sh
       - run: ./scripts/lint-readme
       - run: nix shell nixpkgs#actionlint nixpkgs#shellcheck -c actionlint
-      - run: nix shell nixpkgs#shellcheck -c shellcheck scripts/discover-forks scripts/publish-status scripts/add-icon scripts/tests/run.sh scripts/tests/fixtures/gh
+      - run: nix shell nixpkgs#shellcheck -c shellcheck -x scripts/discover-forks scripts/publish-status scripts/require-gh-auth.sh scripts/add-icon scripts/tests/run.sh scripts/tests/fixtures/gh

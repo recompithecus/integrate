@@ -1,14 +1,18 @@
 # Add a fork
 
-1. Fork the upstream repository into a GitHub organization or user account.
-2. Give the hub write access to the fork. See [set up access](#set-up-access).
-3. Add the `fork-integration` topic to the public fork.
-4. Push each change for upstream to `pr/<topic>`. Open its PR yourself.
+## Enroll a fork
+
+1. Create a public fork under a GitHub user or organization. Use `OWNER/REPO` for the fork in the commands below.
+2. Add the `fork-integration` topic with `gh repo edit OWNER/REPO --add-topic fork-integration`.
+3. Check [access](#set-up-access) and confirm that the nightly scan includes the fork's owner. Check the [branch rules](#check-branch-rules) for the rebuild and the branches you plan to push.
+4. Push each change for upstream to `pr/<topic>` and open its PR. If an open PR already exists from another fork, [mirror its exact head SHA](MAINTAINING.md#match-a-pr) instead. Do not open a second PR for a mirror.
 5. Push changes that stay in the fork to `local/<topic>`.
-6. Run **Fork integration** in the hub's Actions tab with both inputs blank. Or wait for the nightly run.
-7. After the first successful rebuild, set the fork's default branch to `integration` in GitHub settings.
+6. Run `scripts/rebuild OWNER/REPO` from a full checkout of the hub, including `.github/icons`. See [local runs](MAINTAINING.md#run-locally) for Nix and `gh` setup. Or dispatch **Fork integration** in the hub's Actions tab. Set `fork` to `OWNER/REPO` and leave `after` and `cycle` blank. Check that the rebuild succeeded before you continue.
+7. Set the fork's default branch with `gh repo edit OWNER/REPO --default-branch integration`. The App does not set the default branch because it would need `Administration: write`.
 
 GitHub shows `.github/README.md` on the fork's home page. The upstream README stays in the tree. For an example, see [MegaMan8Recomp](https://github.com/recompithecus/MegaMan8Recomp).
+
+For a full scan, leave `fork`, `after`, and `cycle` blank. Set `dry_run` to skip the hub status push and digest. This option still allows pushes to forks.
 
 ## Set up access
 
@@ -19,8 +23,25 @@ The hub scans its own owner by default. To scan other owners, set the hub's Acti
 3. Install the App on each owner you scan. Select the forks you want it to manage.
 4. Add the numeric App ID and full private key as `APP_ID` and `APP_PRIVATE_KEY` in the hub's Actions secrets. Do not commit the key.
 5. Allow the hub workflow to write contents, issue digests and dispatch continuation runs. Permit pushes by the workflow token to the hub's default branch.
-6. On each fork, allow leased force-pushes to `integration`, deletions on `pr/*`, and creation of `integration/*` tags.
 
 The App need not have access to the hub. The hub uses its own workflow token for the heartbeat and digest. Review inherited workflows before enabling Actions on a fork. An App or PAT push can trigger them.
 
 If the App cannot read public upstream PRs or cannot get a token, the workflow can use the `INTEGRATE_TOKEN` secret. Use a classic PAT with an expiry and the `public_repo` and `workflow` scopes. The account needs write access to the enrolled forks. Use the App where it works, since a PAT can reach more repositories.
+
+## Check branch rules
+
+Replace `<branch>` with each branch name. Encode `/` as `%2F`, as in `meta%2Frerere` or `pr%2Ftopic`.
+
+```sh
+gh api 'repos/OWNER/REPO/rules/branches/<branch>'
+gh api --paginate 'repos/OWNER/REPO/rulesets?includes_parents=true'
+gh api --paginate 'repos/OWNER/REPO/branches?protected=true'
+```
+
+The first command shows active rules, even for branches that do not exist yet. Use the ruleset list to find inherited rulesets and tag rules. Open each relevant ruleset to check its conditions and bypass list. Check legacy branch protection in **Settings → Branches**, including patterns for branches that do not exist yet.
+
+Check that the rebuild credential can make these changes:
+
+- Create `integration` and `meta/rerere` on the first run. Allow leased force-pushes to `integration` and updates to `meta/rerere` on later runs.
+- Fast-forward `pr/*` and delete retired `pr/*` branches. Allow creation of `local/*` when a closed PR moves there.
+- Create `integration/*` tags.

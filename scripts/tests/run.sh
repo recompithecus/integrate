@@ -30,7 +30,48 @@ rebuild bad > "$work/invalid.out" 2> "$work/invalid.err" || rc=$?
 grep -Fxq 'Usage: rebuild [--integration-only] OWNER/REPO' "$work/invalid.err"
 RUSTFLAGS='-D warnings' rust-script --test "$root/scripts/rebuild"
 
-printf '%s\n' '{"full_name":"test/fork","default_branch":"main","fork":true,"private":false,"archived":false,"topics":["fork-integration"],"parent":{"full_name":"test/upstream","default_branch":"main"}}' > "$work/repo.json"
+printf '%s\n' '{"id":42,"name":"fork","owner":{"login":"test"},"full_name":"test/fork","default_branch":"main","fork":true,"private":false,"archived":false,"topics":["fork-integration"],"parent":{"full_name":"test/upstream","default_branch":"main"}}' > "$work/repo.json"
+
+unset GH_TOKEN GITHUB_TOKEN FORK_OWNERS
+export FORK='' DEFAULT_OWNER=test AFTER=0 CYCLE=1 GITHUB_OUTPUT="$work/outputs"
+discover() (cd "$work" && bash "$root/scripts/discover-forks")
+publish() { bash "$root/scripts/publish-status" "$work/scan" "$work/status"; }
+auth_message='GH_TOKEN and GITHUB_TOKEN are unset or empty, and gh auth status --hostname github.com failed.'
+auth_fix="From an authenticated gh, run: export GH_TOKEN=\$(gh auth token)"
+for script in rebuild discover publish; do
+  if FIXTURE_AUTH_STATUS=1 "$script" test/fork > "$work/auth.out" 2> "$work/auth.err"; then
+    echo "Expected $script to reject missing auth" >&2
+    exit 1
+  fi
+  [[ ! -s "$work/auth.out" ]]
+  grep -Fxq "$auth_message" "$work/auth.err"
+  grep -Fxq "$auth_fix" "$work/auth.err"
+done
+
+expected='[{"id":42,"name":"fork","owner":"test","repo":"test/fork"}]'
+FORK=test/Fork GH_TOKEN=fixture FIXTURE_AUTH_STATUS=1 discover
+printf 'matrix=%s\nmore=\ncycle=1\n' "$expected" > "$work/expected"
+cmp "$work/expected" "$GITHUB_OUTPUT"
+[[ $(jq -c . "$work/inventory.json") == "$expected" ]]
+: > "$GITHUB_OUTPUT"
+discover
+cmp "$work/expected" "$GITHUB_OUTPUT"
+: > "$GITHUB_OUTPUT"
+FORK='' FORK_OWNERS=test AFTER=42 discover
+printf 'matrix=[]\nmore=\ncycle=1\n' > "$work/expected"
+cmp "$work/expected" "$GITHUB_OUTPUT"
+: > "$GITHUB_OUTPUT"
+if FORK='test/fork?bad' discover 2> "$work/input.err"; then exit 1; fi
+grep -Fxq 'Expected FORK in OWNER/REPO form.' "$work/input.err"
+if FORK=test/fork AFTER=1 discover 2> "$work/input.err"; then exit 1; fi
+grep -Fxq 'Leave the continuation cursor blank when you select one fork.' "$work/input.err"
+mv "$work/repo.json" "$work/eligible.json"
+jq '.topics = []' "$work/eligible.json" > "$work/repo.json"
+if FORK=test/fork discover 2> "$work/input.err"; then exit 1; fi
+grep -Fxq 'Not an eligible fork: test/fork' "$work/input.err"
+[[ ! -s "$GITHUB_OUTPUT" ]]
+mv "$work/eligible.json" "$work/repo.json"
+
 git init -q --bare -b main "$work/upstream.git"
 git init -q --bare -b main "$work/fork.git"
 git init -q -b main "$work/seed"
@@ -50,7 +91,7 @@ put overlap upstream
 upstream=$(seed rev-parse HEAD)
 seed push -q "$work/upstream.git" main
 
-rebuild test/fork > "$work/once.json"
+GITHUB_TOKEN=fixture FIXTURE_AUTH_STATUS=1 rebuild test/fork > "$work/once.json"
 first=$(branch integration)
 [[ $(branch pr/topic) != "$old_pr" ]]
 fork merge-base --is-ancestor "$old_pr" pr/topic

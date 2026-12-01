@@ -786,6 +786,25 @@ fn valid_repo(name: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
 }
+fn require_gh_auth() -> Result<()> {
+    if ["GH_TOKEN", "GITHUB_TOKEN"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+    {
+        return Ok(());
+    }
+    let status = command(
+        Command::new("gh").args(["auth", "status", "--hostname", "github.com"]),
+        None,
+    )?;
+    if !status.status.success() {
+        return Err(concat!(
+            "GH_TOKEN and GITHUB_TOKEN are unset or empty, and gh auth status --hostname github.com failed.\n",
+            "From an authenticated gh, run: export GH_TOKEN=$(gh auth token)"
+        ).into());
+    }
+    Ok(())
+}
 fn run(name: &str, integration_only: bool) -> Result<()> {
     let fork: Fork = serde_json::from_slice(&gh(&["api", &format!("repos/{name}")])?)?;
     let upstream = fork
@@ -910,6 +929,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Err(e) = require_gh_auth() {
+        eprintln!("{e}");
+        return ExitCode::FAILURE;
+    }
     match run(name, integration_only) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
