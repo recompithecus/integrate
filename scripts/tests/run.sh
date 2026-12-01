@@ -57,7 +57,10 @@ fork merge-base --is-ancestor "$old_pr" pr/topic
 fork merge-base --is-ancestor "$upstream" pr/topic
 status | grep -Fq 'Left out: merge conflict'
 status | grep -Fq 'local/z-clean'
-status | grep -Fq 'Open · Approved'
+status | grep -Fq 'Open · Approved · No checks'
+status | grep -Fq '**Topic** · <code>pr/topic</code>'
+status | grep -Fq 'Notch: not included'
+status | grep -Fq 'git-pull-request-dark.svg'
 pr "$(branch pr/topic)" OPEN
 rebuild test/fork > "$work/twice.json" 2> "$work/twice.err"
 grep -Fq 'no-op (same inputs)' "$work/twice.err"
@@ -93,7 +96,8 @@ if fork show-ref --verify --quiet refs/heads/pr/topic; then exit 1; fi
 status | grep -Fq 'Moved to local/topic'
 [[ -z $(ls -A "$TMPDIR") ]]
 mkdir -p "$work/page/.github"
-fork archive integration .github/README.md .github/assets | tar -x -C "$work/page"
+fork archive integration .github/README.md .github/assets .github/icons | tar -x -C "$work/page"
+cmp "$root/.github/icons/lucide/LICENSE" "$work/page/.github/icons/fork-integration/lucide/LICENSE"
 python3 "$root/scripts/lint-readme" "$work/page/.github/README.md"
 sed -i 's/alt="[^"]*"/alt=""/' "$work/page/.github/README.md"
 if python3 "$root/scripts/lint-readme" "$work/page/.github/README.md"; then

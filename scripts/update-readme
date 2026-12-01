@@ -5,6 +5,7 @@ from html import escape
 import json
 from pathlib import Path
 import re
+from shutil import copyfile
 import sys
 from urllib.parse import quote
 
@@ -13,6 +14,16 @@ PALETTES = {
     'dark': ('#161b22', '#0d1117', '#30363d', '#8db99a', '#c9a36a', '#cc8796', '#ad9bc7'),
 }
 STATES = ('ready', 'waiting', 'left-out', 'local')
+FORK_GROUPS = (
+    ('pr/', 'Upstream changes', 'temporary', 'git-pull-request'),
+    ('local/', 'Fork-only changes', 'incompatible', 'git-fork'),
+)
+FORK_KEY = {
+    'ready': 'Green: approved',
+    'waiting': 'Gold: waiting',
+    'left-out': 'Notch: not included',
+    'local': 'Purple: fork-only',
+}
 START = '<!-- AUTOGEN:STATUS START (scripts/update-readme writes this block) -->'
 END = '<!-- AUTOGEN:STATUS END -->'
 
@@ -20,24 +31,31 @@ END = '<!-- AUTOGEN:STATUS END -->'
 def shelf(entries, theme):
     top, bottom, rail, *colors = PALETTES[theme]
     rows = [entries[n:n + 18] for n in range(0, len(entries), 18)] or [[]]
-    height = 70 + 130 * len(rows)
-    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 {height}" width="1200" height="{height}">',
+    sparse = len(entries) <= 3
+    gap = 14 if sparse else 8
+    def box_width(name):
+        return (74 if sparse else 34) + 6 * (sum(name.encode()) % 4)
+
+    widths_by_row = [[box_width(name) for name, _ in row] for row in rows]
+    span = [sum(widths) + gap * max(0, len(widths) - 1) for widths in widths_by_row]
+    width = max(260, max(span) + 100)
+    height = 146 + 110 * (len(rows) - 1)
+    svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">',
            f'<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs>',
-           f'<rect width="1200" height="{height}" rx="16" fill="url(#g)"/>']
+           f'<rect width="{width}" height="{height}" rx="16" fill="url(#g)"/>']
     for row, items in enumerate(rows):
-        base = 150 + row * 130
-        svg.append(f'<path d="M60 {base}H1140" stroke="{rail}" stroke-width="3" stroke-linecap="round"/>')
-        widths = [34 + 6 * (sum(name.encode()) % 4) for name, _ in items]
-        x = (1200 - sum(widths) - 8 * max(0, len(items) - 1)) / 2
-        for (name, state), w in zip(items, widths):
-            h = 52 + sum(name.encode()) % 25
+        base = 114 + row * 110
+        svg.append(f'<path d="M24 {base}H{width - 24}" stroke="{rail}" stroke-width="3" stroke-linecap="round"/>')
+        x = (width - span[row]) / 2
+        for (name, state), w in zip(items, widths_by_row[row]):
+            h = (65 if sparse else 52) + sum(name.encode()) % 25
             y = base - h
             color = colors[STATES.index(state)]
             svg.append(f'<rect x="{x:g}" y="{y}" width="{w}" height="{h}" rx="5" fill="{color}" fill-opacity=".85"/>')
             svg.append(f'<rect x="{x + 5:g}" y="{y + 8}" width="{w - 10}" height="4" rx="2" fill="{top}" fill-opacity=".55"/>')
             if state == 'left-out':
                 svg.append(f'<path d="M{x + w - 12:g} {y}h12v12Z" fill="{top}"/>')
-            x += w + 8
+            x += w + gap
     return '\n'.join([*svg, '</svg>', ''])
 
 
@@ -56,9 +74,26 @@ def badge(label, value, link=None):
     return f'<a href="{escape(link)}">{img}</a>' if link else img
 
 
-def picture(path, alt, width='100%'):
+def picture(path, alt, width=None):
+    size = f' width="{width}" align="absmiddle"' if width else ''
     return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="{path}-dark.svg">'
-            f'<img alt="{alt}" src="{path}-light.svg" width="{width}"></picture>')
+            f'<img alt="{alt}" src="{path}-light.svg"{size}></picture>')
+
+
+def fork_icons(root):
+    source = Path(__file__).resolve().parents[1] / '.github/icons/lucide'
+    target = root / '.github/icons/fork-integration/lucide'
+    target.mkdir(parents=True, exist_ok=True)
+    copyfile(source / 'LICENSE', target / 'LICENSE')
+    for *_, icon in FORK_GROUPS:
+        for theme in PALETTES:
+            name = f'{icon}-{theme}.svg'
+            copyfile(source / name, target / name)
+
+
+def topic_name(branch):
+    name = ' '.join(re.split(r'[-_/.]+', branch.split('/', 1)[1])).strip()
+    return escape(name[:1].upper() + name[1:] or branch)
 
 
 def repo_url(repo):
@@ -77,7 +112,12 @@ def fork(root, data):
     stamp = data['rebuilt'][:16].replace('T', ' ') + ' UTC'
     rows = data['branches']
     assets(root, [(r['branch'], r['state']) for r in rows])
-    hero = picture('assets/integration-hero', 'One box per branch on a shelf; a notch marks a branch left out.')
+    fork_icons(root)
+    hero = picture('assets/integration-hero', 'One box per branch on a shelf.')
+    present = {row['state'] for row in rows}
+    key = ' · '.join(label for state, label in FORK_KEY.items() if state in present)
+    if key:
+        hero += f'<br><sub>{key}</sub>'
     badges = ' '.join((badge('upstream base', data['base'][:12], f'{upstream}/commit/{data["base"]}'),
                        badge('last rebuild', stamp),
                        badge('branches included', sum(r['included'] for r in rows))))
@@ -88,8 +128,9 @@ def fork(root, data):
              f'<p align="center">{badges}</p>', '',
              f'<p align="center"><a href="{upstream}">Upstream project</a></p>', '', '---', '',
              '<!-- AUTOGEN:BRANCHES START (scripts/update-readme writes this block) -->', '']
-    for prefix, heading, reason in [('pr/', 'Upstream changes', 'temporary'), ('local/', 'Fork-only changes', 'incompatible')]:
-        lines.extend([f'## {heading}', ''])
+    for prefix, heading, reason, icon in FORK_GROUPS:
+        image = picture(f'icons/fork-integration/lucide/{icon}', heading + ' icon', 20)
+        lines.extend([f'## {image} {heading}', ''])
         group = [r for r in rows if r['branch'].startswith(prefix)]
         for row in group:
             pr = row['pr']
@@ -99,12 +140,14 @@ def fork(root, data):
                 forwarded = f'<a href="{upstream}/pull/{int(pr["number"])}">PR #{int(pr["number"])}</a>'
                 if pr['mirror']:
                     forwarded += ' (SHA match)'
-                status += [escape(pr['state']), escape(pr['review']), 'Checks: ' + escape(pr['checks'])]
+                status += [escape(pr['state']), escape(pr['review'])]
+                status += ['Checks: ' + escape(pr['checks']) if pr['checks'] else 'No checks']
                 if pr['days'] is not None:
                     days = pr['days']
                     status.append(f'{days} day{"" if days == 1 else "s"} open')
             status = ['Forwarded: ' + forwarded, *status, 'Reason: ' + reason, escape(row['decision'])]
-            lines.append(f'- {code(row["branch"])}<br><sub>{" · ".join(status)}</sub>')
+            branch = row['branch']
+            lines.append(f'- **{topic_name(branch)}** · {code(branch)}<br><sub>{" · ".join(status)}</sub>')
         if not group:
             lines.append('No branches in this group.')
         lines.append('')

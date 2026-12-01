@@ -22,8 +22,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Heads = BTreeMap<String, String>;
 const META: &str = "meta/rerere";
 const INTEGRATION: &str = "integration";
-const STATUS: &str = ".github/README.md";
-const MARKER: &str = "\n\nfork-integration-v2\n";
+const MARKER: &str = "\n\nfork-integration-v3\n";
 
 #[derive(Deserialize)]
 struct Repo {
@@ -449,9 +448,6 @@ fn check_summary(pr: &Pr) -> String {
             *counts.entry(state).or_insert(0) += 1;
             counts
         });
-    if statuses.is_empty() {
-        return "None reported".into();
-    }
     statuses
         .iter()
         .map(|(state, n)| format!("{n} {}", words(state)))
@@ -481,17 +477,31 @@ impl Changes {
         git.git(&args)
     }
 }
+fn stage_generated(git: &Git, root: &Path, dir: &Path) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            stage_generated(git, root, &path)?;
+        } else if entry.file_type()?.is_file() {
+            let blob = text(git.bytes(&["hash-object", "-w", "--stdin"],
+                Some(&fs::read(&path)?), None)?)?;
+            let relative = path.strip_prefix(root)?.display();
+            git.git(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{relative}")])?;
+        } else {
+            return Err(format!("unexpected generated file: {}", path.display()).into());
+        }
+    }
+    Ok(())
+}
+
 fn finalize(git: &Git, snapshot: &Snapshot, page: &Value) -> Result<String> {
     let generated = tempfile::tempdir()?;
     let renderer = Path::new(env!("RUST_SCRIPT_PATH"))
         .parent().ok_or("cannot locate scripts")?.join("update-readme");
     checked(command(Command::new("python3").arg(renderer).arg("fork").arg(generated.path()),
         Some(&serde_json::to_vec(page)?))?, "render fork README")?;
-    for path in [STATUS, ".github/assets/integration-hero-light.svg", ".github/assets/integration-hero-dark.svg"] {
-        let blob = text(git.bytes(&["hash-object", "-w", "--stdin"],
-            Some(&fs::read(generated.path().join(path))?), None)?)?;
-        git.git(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{path}")])?;
-    }
+    stage_generated(git, generated.path(), &generated.path().join(".github"))?;
     let tree = git.get(&["write-tree"])?;
     let msg = format!(
         "Write integration status{MARKER}{}\n",

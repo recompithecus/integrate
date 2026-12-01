@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/integration-hero-dark.svg">
-    <img alt="One box per fork on a shelf; a notch marks a fork that needs attention." src=".github/assets/integration-hero-light.svg" width="100%">
-  </picture>
+    <img alt="One box per fork on a shelf." src=".github/assets/integration-hero-light.svg">
+  </picture><br><sub>Green: reported · Gold: waiting · Notch: needs attention</sub>
 </p>
 
 <h1 align="center">Fork integration</h1>
@@ -11,7 +11,7 @@
 
 <p align="center"><a href="../../actions/workflows/integrate.yml"><img alt="Fork integration workflow" src="https://img.shields.io/badge/rebuild-nightly-555?style=flat-square&amp;color=555"></a></p>
 
-<p align="center"><a href="#fork-status">Fork status</a> · <a href="USING.md">Add a fork</a> · <a href="MAINTAINING.md">Maintaining</a></p>
+<p align="center"><a href="#-fork-status">Fork status</a> · <a href="USING.md">Add a fork</a> · <a href="MAINTAINING.md">Maintaining</a></p>
 
 ---
 
