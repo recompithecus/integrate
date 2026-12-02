@@ -1,9 +1,7 @@
 {
   "fork": "recompithecus/tabula",
-  "rebuilt": "2026-12-02T02:42:32.185276525Z",
-  "left_out": [
-    "local/screen-shape: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-02T03:17:37.301874114Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "46796922838"
+  "cycle": "46801330220"
 }

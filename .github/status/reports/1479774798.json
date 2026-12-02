@@ -1,13 +1,7 @@
 {
   "fork": "recompithecus/pavor",
-  "rebuilt": "2026-12-02T02:42:27.775158320Z",
-  "left_out": [
-    "local/button-prompts: Left out: merge conflict",
-    "local/controls: Left out: merge conflict",
-    "local/controls-f2: Left out: merge conflict",
-    "local/controls-f3: Left out: merge conflict",
-    "local/controls-f4: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-02T03:06:38.892682697Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "46796922838"
+  "cycle": "46801330220"
 }

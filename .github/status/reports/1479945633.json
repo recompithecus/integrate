@@ -1,12 +1,7 @@
 {
   "fork": "recompithecus/colla",
-  "rebuilt": "2026-12-02T02:42:27.914706675Z",
-  "left_out": [
-    "local/codegen-quick-exit: Left out: merge conflict",
-    "local/gtk-repaint-ui-thread: Left out: merge conflict",
-    "local/shm-unlink-early: Left out: merge conflict",
-    "local/suspended-thread-race: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-02T03:17:27.879366688Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "46796922838"
+  "cycle": "46801330220"
 }

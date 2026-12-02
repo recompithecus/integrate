@@ -1,9 +1,7 @@
 {
   "fork": "recompithecus/mirum",
-  "rebuilt": "2026-12-02T02:42:35.630258311Z",
-  "left_out": [
-    "pr/linux-shutdown: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-02T03:17:23.646730173Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "46796922838"
+  "cycle": "46801330220"
 }

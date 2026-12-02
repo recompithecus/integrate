@@ -1,9 +1,7 @@
 {
   "fork": "recompithecus/dragoman",
-  "rebuilt": "2026-12-02T01:09:40.477969583Z",
-  "left_out": [
-    "local/memcard-group-permissions: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-02T03:17:26.912562573Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "46796922838"
+  "cycle": "46801330220"
 }
