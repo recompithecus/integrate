@@ -1,0 +1,9 @@
+{
+  "fork": "recompithecus/exsul",
+  "rebuilt": "2026-12-02T01:14:48.015678360Z",
+  "left_out": [
+    "local/managed-settings: Left out: merge conflict"
+  ],
+  "merged": [],
+  "cycle": "46796922838"
+}
