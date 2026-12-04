@@ -1,7 +1,9 @@
 {
   "fork": "recompithecus/umbra",
-  "rebuilt": "2026-12-02T02:42:34.735408016Z",
-  "left_out": [],
+  "rebuilt": "2026-12-04T04:38:56.214985589Z",
+  "left_out": [
+    "pr/screen-shape: Left out: merge conflict"
+  ],
   "merged": [],
-  "cycle": "47022455098"
+  "cycle": "47267952472"
 }

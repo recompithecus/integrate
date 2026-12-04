@@ -1,7 +1,16 @@
 {
   "fork": "recompithecus/mirum",
-  "rebuilt": "2026-12-03T02:48:24.257510983Z",
+  "rebuilt": "2026-12-04T04:38:56.668862427Z",
   "left_out": [],
-  "merged": [],
-  "cycle": "47022455098"
+  "merged": [
+    {
+      "url": "https://github.com/Kendoismebutmaybenot/wondershot/pull/27",
+      "at": "2026-12-03T03:19:40Z"
+    },
+    {
+      "url": "https://github.com/Kendoismebutmaybenot/wondershot/pull/28",
+      "at": "2026-12-03T04:15:19Z"
+    }
+  ],
+  "cycle": "47267952472"
 }
