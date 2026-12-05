@@ -1,10 +1,7 @@
 {
   "fork": "recompithecus/ferrumen",
-  "rebuilt": "2026-12-05T12:20:54.955575365Z",
-  "left_out": [
-    "local/keep-open: Left out: merge conflict",
-    "local/user-dir-storage: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-05T15:02:32.768496689Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "47519052371"
+  "cycle": "47533746533"
 }
