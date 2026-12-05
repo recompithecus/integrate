@@ -1,20 +1,60 @@
 {
   "fork": "recompithecus/pavor",
-  "rebuilt": "2026-12-04T04:39:04.387629317Z",
-  "left_out": [
-    "local/assists: Left out: merge conflict",
-    "local/audio: Left out: merge conflict",
-    "local/audio-mix: Left out: merge conflict",
-    "local/audio-mono: Left out: merge conflict",
-    "local/button-prompts: Left out: merge conflict",
-    "local/controls: Left out: merge conflict",
-    "local/controls-f2: Left out: merge conflict",
-    "local/controls-f3: Left out: merge conflict",
-    "local/controls-f4: Left out: merge conflict",
-    "local/launch: Left out: merge conflict",
-    "local/launch-b2: Left out: merge conflict",
-    "local/picture: Left out: merge conflict"
+  "rebuilt": "2026-12-05T12:20:58.953812093Z",
+  "left_out": [],
+  "merged": [
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/103",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/104",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/105",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/106",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/107",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/108",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/110",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/109",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/111",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/112",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/113",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/114",
+      "at": "2026-12-05T02:23:05Z"
+    },
+    {
+      "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/116",
+      "at": "2026-12-05T02:23:05Z"
+    }
   ],
-  "merged": [],
-  "cycle": "47267952472"
+  "cycle": "47519052371"
 }

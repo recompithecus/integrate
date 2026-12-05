@@ -1,19 +1,19 @@
 {
-  "run": "47267952472",
+  "run": "47519052371",
   "attempt": "1",
-  "checked": "2026-12-04T04:40:38Z",
+  "checked": "2026-12-05T12:22:36Z",
   "phase": "Scan complete",
   "central": "recompithecus/integrate",
   "forks": [
     {
       "repo": "recompithecus/umbra",
-      "state": "left-out",
-      "status": "Rebuilt 2026-12-04 UTC · 1 left out"
+      "state": "ready",
+      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/mirum",
       "state": "ready",
-      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/octet",
@@ -27,13 +27,13 @@
     },
     {
       "repo": "recompithecus/pavor",
-      "state": "left-out",
-      "status": "Rebuilt 2026-12-04 UTC · 12 left out"
+      "state": "ready",
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/halitus",
       "state": "ready",
-      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/tabula",
@@ -57,8 +57,8 @@
     },
     {
       "repo": "recompithecus/ferrumen",
-      "state": "ready",
-      "status": "Rebuilt 2026-12-02 UTC · Nothing left out"
+      "state": "left-out",
+      "status": "Rebuilt 2026-12-05 UTC · 2 left out"
     },
     {
       "repo": "recompithecus/versipellis",
@@ -73,7 +73,7 @@
     {
       "repo": "recompithecus/evigilo",
       "state": "ready",
-      "status": "Rebuilt 2026-12-03 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/prudentia",
@@ -88,12 +88,12 @@
     {
       "repo": "recompithecus/venatio",
       "state": "ready",
-      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/strix",
       "state": "ready",
-      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/flavus",
@@ -108,12 +108,12 @@
     {
       "repo": "recompithecus/exsul",
       "state": "ready",
-      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-05 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/anhelitus",
-      "state": "ready",
-      "status": "Rebuilt 2026-12-04 UTC · Nothing left out"
+      "state": "left-out",
+      "status": "Rebuilt 2026-12-05 UTC · 1 left out"
     },
     {
       "repo": "recompithecus/abnuo",
