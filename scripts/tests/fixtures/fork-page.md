@@ -12,13 +12,7 @@
 
 <!-- AUTOGEN:BRANCHES START (scripts/update-readme writes this block) -->
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="icons/fork-integration/lucide/git-pull-request-dark.svg"><img alt="Upstream changes icon" src="icons/fork-integration/lucide/git-pull-request-light.svg" width="20" align="absmiddle"></picture> Upstream changes
-
-No branches in this group.
-
-## <picture><source media="(prefers-color-scheme: dark)" srcset="icons/fork-integration/lucide/git-fork-dark.svg"><img alt="Fork-only changes icon" src="icons/fork-integration/lucide/git-fork-light.svg" width="20" align="absmiddle"></picture> Fork-only changes
-
-No branches in this group.
+This fork carries no changes.
 
 <!-- AUTOGEN:BRANCHES END -->
 

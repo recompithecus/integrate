@@ -130,7 +130,9 @@ def fork(root, data):
     lines.extend([f'<p align="center">{badges}</p>', '',
                   f'<p align="center"><a href="{upstream}">Upstream project</a></p>', '', '---', '',
                   '<!-- AUTOGEN:BRANCHES START (scripts/update-readme writes this block) -->', ''])
-    for prefix, heading, reason, icon in FORK_GROUPS:
+    if not rows:
+        lines.extend(['This fork carries no changes.', ''])
+    for prefix, heading, reason, icon in FORK_GROUPS if rows else ():
         image = picture(f'icons/fork-integration/lucide/{icon}', heading + ' icon', 20)
         lines.extend([f'## {image} {heading}', ''])
         group = [r for r in rows if r['branch'].startswith(prefix)]

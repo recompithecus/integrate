@@ -9,7 +9,7 @@ flowchart TD
     apply -- conflict --> blocked[Leaves integration until the conflict is resolved]
     blocked -- refresh branch or teach rerere --> apply
     included -- upstream moves --> apply
-    included -- PR merges --> merged[Leaves integration and deletes the source branch]
+    included -- PR merges --> merged[Leaves integration and the fork page, and deletes the source branch]
     included -- PR closes --> closed[Leaves pr/ and moves to local/]
     blocked -- PR merges --> merged
     blocked -- PR closes --> closed
@@ -37,7 +37,7 @@ sha=$(gh pr view NUMBER --repo UPSTREAM_OWNER/UPSTREAM_REPO --json headRefOid --
 
 If the fetched SHA differs, read the PR head again before you retry. Do not merge or rebase the mirror. A unique open PR with that SHA counts. Check for `SHA match` on the fork page after the rebuild. The rebuild does not advance a mirror. Copy its new head if the PR changes.
 
-A terminal PR can retire only a branch at that PR's head SHA. For a mirror, the rebuild must also have seen the match before. A merged PR retires the branch. A closed PR moves it to `local/<topic>`. If the local name collides with different work, the rebuild keeps both refs and reports the collision.
+A terminal PR can retire only a branch at that PR's head SHA. For a mirror, the rebuild must also have seen the match before. A merged PR retires the branch, and the fork page drops its row. A closed PR moves it to `local/<topic>`. That rebuild shows the old `pr/*` row as `Moved to local/<topic>` next to the new `local/*` row. If the local name collides with different work, the rebuild keeps both refs and reports the collision.
 
 ## Read a branch entry
 
@@ -46,7 +46,9 @@ A terminal PR can retire only a branch at that PR's head SHA. For a mirror, the 
 | `Forwarded` | The matched upstream PR, if any. A SHA match identifies a mirror. |
 | `Reason` | `temporary` for `pr/*`; `incompatible` for `local/*`, meaning this fork carries the change itself. The prefix does not identify build-only changes. |
 | Last rebuild | The page shows the rebuild time and the upstream base commit. Review, checks and days open are snapshots from that run. |
-| Applied upstream | The branch row names the merged PR when the rebuild retires it. The weekly digest links to recent merges. |
+| Applied upstream | The fork page shows no row for a branch whose PR merged. The rebuild report keeps each merge for 14 days, and the weekly digest links to recent merges. |
+
+A fork with no `pr/*` or `local/*` branches says that it carries no changes.
 
 The shelf uses green for approved PRs with no reported blockers and gold for other included PRs. Purple marks included fork-only changes. A notch marks a branch not included in that rebuild. Use the text for the reason, not the color.
 
@@ -59,7 +61,7 @@ The shelf uses green for approved PRs with no reported blockers and gold for oth
 
 ## Rebuild and report
 
-The rebuild writes JSON to stdout and progress to stderr. With unchanged inputs, the fork rebuild does not push. Review, check, or age changes alone do not trigger a rebuild.
+The rebuild writes JSON to stdout and progress to stderr. With unchanged inputs, the fork rebuild does not push. Review, check, or age changes alone do not trigger a rebuild. When you change the fork page, bump `MARKER` in `scripts/rebuild`. The next rebuild of each fork then runs once and writes the new page, even with unchanged inputs.
 
 A rebuild sends ref changes in one atomic push. It leases `integration`, fast-forwards open PR branches, and tags the result as `integration/<UTC date>-<12-char integration commit SHA>`. Rebuilds with different results get separate tags even when the upstream base and date are the same. Existing tags are never moved, including tags created under the old upstream-SHA naming scheme. `--integration-only` refuses changes to `pr/*` and `local/*`, and skips tag publication.
 

@@ -21,7 +21,7 @@ status() { fork show integration:.github/README.md; }
 seed() { git -C "$work/seed" "$@"; }
 put() { printf '%s\n' "$2" > "$work/seed/$1"; seed add -- "$1"; seed commit -qm "Write $1"; }
 pr() {
-  jq -n --arg sha "$1" --arg state "$2" '[{number: 1, state:$state, url:"https://github.com/test/upstream/pull/1", createdAt:"2020-01-01T00:00:00Z", mergedAt:null, headRefName:"pr/topic", headRefOid:$sha, headRepository:{name:"fork"}, headRepositoryOwner:{login:"test"}, reviewDecision:"APPROVED", statusCheckRollup:[]}]' > "$work/prs.json"
+  jq -n --arg sha "$1" --arg state "$2" --arg merged "${3:-}" '[{number: 1, state:$state, url:"https://github.com/test/upstream/pull/1", createdAt:"2020-01-01T00:00:00Z", mergedAt:(if $merged == "" then null else $merged end), headRefName:"pr/topic", headRefOid:$sha, headRepository:{name:"fork"}, headRepositoryOwner:{login:"test"}, reviewDecision:"APPROVED", statusCheckRollup:[]}]' > "$work/prs.json"
 }
 
 rc=0
@@ -143,6 +143,7 @@ rebuild test/fork > "$work/closed.json"
 [[ $(branch local/topic) == "$closed" ]]
 if fork show-ref --verify --quiet refs/heads/pr/topic; then exit 1; fi
 status | grep -Fq 'Moved to local/topic'
+status | grep -Fq '**Topic** · <code>local/topic</code>'
 [[ -z $(ls -A "$TMPDIR") ]]
 mkdir -p "$work/page/.github"
 fork archive integration .github/README.md .github/assets .github/icons | tar -x -C "$work/page"
@@ -195,6 +196,42 @@ jq '.description = "Updated integration fork."' "$work/repo.json" > "$work/descr
 mv "$work/described.json" "$work/repo.json"
 rebuild test/fork > "$work/updated-report.json"
 status | grep -Fxq '<p align="center">Updated integration fork.</p>'
+
+# A PR merged upstream retires its branch and leaves no row on the fork page.
+seed push -q "$work/fork.git" :local/a-conflict :local/z-clean :local/topic
+seed switch -qC pr/topic main
+put patch merged
+merged_pr=$(seed rev-parse HEAD)
+seed push -qf "$work/fork.git" pr/topic
+pr "$merged_pr" MERGED "$(date -u +%FT%TZ)"
+rebuild test/fork > "$work/merged.json"
+if fork show-ref --verify --quiet refs/heads/pr/topic; then exit 1; fi
+jq -e '.merged == [{url: "https://github.com/test/upstream/pull/1", at: .merged[0].at}] and .left_out == []' "$work/merged.json" > /dev/null
+if status | grep -Fq -e 'pr/topic' -e 'Merged' -e 'merged upstream'; then
+  echo 'Expected no row for a branch merged upstream' >&2
+  exit 1
+fi
+status | grep -Fxq 'This fork carries no changes.'
+if status | grep -Fq -e 'Upstream changes' -e 'No branches in this group.'; then
+  echo 'Expected no empty branch groups on a fork that carries no changes' >&2
+  exit 1
+fi
+mkdir -p "$work/empty-page/.github"
+fork archive integration .github/README.md .github/assets .github/icons | tar -x -C "$work/empty-page"
+python3 "$root/scripts/lint-readme" "$work/empty-page/.github/README.md"
+rebuild test/fork > "$work/merged-again.json" 2> "$work/merged-again.err"
+grep -Fq 'no-op (same inputs)' "$work/merged-again.err"
+
+# A page from an older renderer version re-renders even with unchanged inputs.
+fork cat-file commit integration | sed '1,/^$/d; s/^fork-integration-v6$/fork-integration-v5/' > "$work/old-message"
+grep -Fxq fork-integration-v5 "$work/old-message"
+old_page=$(fork commit-tree -p integration^ -F "$work/old-message" "integration^{tree}")
+fork update-ref refs/heads/integration "$old_page"
+rebuild test/fork > "$work/rerendered.json" 2> "$work/rerendered.err"
+if grep -Fq 'no-op (same inputs)' "$work/rerendered.err"; then exit 1; fi
+[[ $(branch integration) != "$old_page" ]]
+fork log -1 --format=%B integration | grep -Fxq fork-integration-v6
+[[ $(fork rev-parse integration^) == $(fork rev-parse "$old_page^") ]]
 
 page_fixture="$root/scripts/tests/fixtures/fork-page.json"
 render_fork() { python3 "$root/scripts/update-readme" fork "$work/fork-page"; }

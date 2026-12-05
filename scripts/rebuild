@@ -23,7 +23,8 @@ type Heads = BTreeMap<String, String>;
 const META: &str = "meta/rerere";
 const BASE_CONFIG: &str = "meta/upstream-base";
 const INTEGRATION: &str = "integration";
-const MARKER: &str = "\n\nfork-integration-v5\n";
+// Bump when the fork page changes: a fork with an older marker re-renders even with unchanged inputs.
+const MARKER: &str = "\n\nfork-integration-v6\n";
 
 #[derive(Deserialize)]
 struct Repo {
@@ -571,6 +572,45 @@ fn finalize(git: &Git, snapshot: &Snapshot, page: &Value) -> Result<String> {
     )?)
 }
 
+/// Page rows and left-out entries for the `pr/*` candidates of one rebuild.
+/// A branch retired because its PR merged upstream is gone from `heads` and gets no row;
+/// the report's `merged` list records it for the hub.
+fn pr_rows(
+    candidates: &BTreeMap<String, Match>,
+    decisions: &BTreeMap<String, String>,
+    heads: &Heads,
+    now: DateTime<Utc>,
+) -> (Vec<Value>, Vec<String>) {
+    let mut rows = Vec::new();
+    let mut left_out = Vec::new();
+    for (branch, association) in candidates {
+        let pr = association.pr();
+        if !heads.contains_key(branch) && pr.is_some_and(|p| p.state == State::Merged) {
+            continue;
+        }
+        let pr_json = pr.map(|pr| serde_json::json!({
+            "number": pr.number,
+            "mirror": matches!(association, Match::Migration(_)),
+            "state": association.name(),
+            "review": if pr.review_decision.is_empty() { "No review".into() } else { words(&pr.review_decision) },
+            "checks": check_summary(pr).to_ascii_lowercase(),
+            "days": (pr.state == State::Open).then(|| now.signed_duration_since(pr.created_at).num_days().max(0)),
+        }));
+        let decision = &decisions[branch];
+        if heads.contains_key(branch) && decision.starts_with("Left out:") {
+            left_out.push(format!("{branch}: {decision}"));
+        }
+        let included = decision == "Included";
+        let state = if !included { "left-out" }
+            else if pr.is_some_and(|p| p.review_decision == "APPROVED"
+                && p.status_check_rollup.iter().all(|check| {
+                    matches!(check["conclusion"].as_str().or_else(|| check["state"].as_str()), Some("SUCCESS" | "NEUTRAL" | "SKIPPED"))
+                })) { "ready" } else { "waiting" };
+        rows.push(serde_json::json!({"branch": branch, "pr": pr_json, "decision": decision, "included": included, "state": state}));
+    }
+    (rows, left_out)
+}
+
 fn upstream_base(git: &Git, heads: &Heads, upstream: &Repo) -> Result<String> {
     let Some(meta) = heads.get(BASE_CONFIG) else {
         return Ok(upstream.default_branch.clone());
@@ -744,7 +784,6 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
     }
     ordered.sort();
     git.checkout(&inputs.base)?;
-    let mut left_out = Vec::new();
     for (_, _, branch) in ordered {
         let decision = if git.merge(&heads[&branch], &branch)? {
             "Included"
@@ -753,28 +792,7 @@ fn rebuild(git: &Git, fork: &Fork, upstream: &Repo, now: DateTime<Utc>, integrat
         };
         decisions.insert(branch, decision.into());
     }
-    let mut branches = Vec::new();
-    for (branch, association) in &candidates {
-        let pr = association.pr().map(|pr| serde_json::json!({
-            "number": pr.number,
-            "mirror": matches!(association, Match::Migration(_)),
-            "state": association.name(),
-            "review": if pr.review_decision.is_empty() { "No review".into() } else { words(&pr.review_decision) },
-            "checks": check_summary(pr).to_ascii_lowercase(),
-            "days": (pr.state == State::Open).then(|| now.signed_duration_since(pr.created_at).num_days().max(0)),
-        }));
-        let decision = &decisions[branch];
-        if heads.contains_key(branch) && decision.starts_with("Left out:") {
-            left_out.push(format!("{branch}: {decision}"));
-        }
-        let included = decision == "Included";
-        let state = if !included { "left-out" }
-            else if association.pr().is_some_and(|p| p.review_decision == "APPROVED"
-                && p.status_check_rollup.iter().all(|check| {
-                    matches!(check["conclusion"].as_str().or_else(|| check["state"].as_str()), Some("SUCCESS" | "NEUTRAL" | "SKIPPED"))
-                })) { "ready" } else { "waiting" };
-        branches.push(serde_json::json!({"branch": branch, "pr": pr, "decision": decision, "included": included, "state": state}));
-    }
+    let (mut branches, mut left_out) = pr_rows(&candidates, &decisions, &heads, now);
     for (branch, sha) in heads.iter().filter(|(r, _)| r.starts_with("local/")) {
         let included = git.merge(sha, branch)?;
         let decision = if included { "Included" } else { "Left out: merge conflict" };
@@ -983,6 +1001,68 @@ mod tests {
             ),
             Match::Migration(_)
         ));
+    }
+
+    fn upstream_pr(number: u64, state: State, branch: &str) -> Pr {
+        Pr {
+            number,
+            state,
+            url: format!("https://github.com/org/upstream/pull/{number}"),
+            created_at: Utc::now(),
+            merged_at: (state == State::Merged).then(Utc::now),
+            head_ref_name: branch.into(),
+            head_ref_oid: "abc".into(),
+            head_repository: None,
+            head_repository_owner: None,
+            review_decision: String::new(),
+            status_check_rollup: vec![],
+        }
+    }
+
+    fn row_branches(rows: &[Value]) -> Vec<&str> {
+        rows.iter().map(|row| row["branch"].as_str().unwrap()).collect()
+    }
+
+    #[test]
+    fn merged_branch_gets_no_row_and_closed_branch_keeps_its_move() {
+        let merged = upstream_pr(1, State::Merged, "pr/merged");
+        let closed = upstream_pr(2, State::Closed, "pr/closed");
+        let open = upstream_pr(3, State::Open, "pr/open");
+        let candidates = BTreeMap::from([
+            ("pr/merged".to_owned(), Match::Direct(&merged)),
+            ("pr/closed".to_owned(), Match::Direct(&closed)),
+            ("pr/open".to_owned(), Match::Direct(&open)),
+        ]);
+        let decisions = BTreeMap::from([
+            ("pr/merged".to_owned(), "Left out: merged upstream; branch deleted".to_owned()),
+            ("pr/closed".to_owned(), "Moved to local/closed".to_owned()),
+            ("pr/open".to_owned(), "Included".to_owned()),
+        ]);
+        // Heads after retirement: the merged branch is deleted, the closed one moved.
+        let heads = Heads::from([
+            ("local/closed".to_owned(), "abc".to_owned()),
+            ("pr/open".to_owned(), "abc".to_owned()),
+        ]);
+        let (rows, left_out) = pr_rows(&candidates, &decisions, &heads, Utc::now());
+        assert_eq!(row_branches(&rows), ["pr/closed", "pr/open"]);
+        assert_eq!(rows[0]["decision"], "Moved to local/closed");
+        assert_eq!(rows[0]["pr"]["state"], "Closed");
+        assert!(left_out.is_empty());
+    }
+
+    #[test]
+    fn fork_whose_branches_all_merged_has_no_rows() {
+        let merged = upstream_pr(1, State::Merged, "pr/merged");
+        let candidates = BTreeMap::from([("pr/merged".to_owned(), Match::Direct(&merged))]);
+        let decisions = BTreeMap::from([(
+            "pr/merged".to_owned(),
+            "Left out: merged upstream; branch deleted".to_owned(),
+        )]);
+        let (rows, left_out) = pr_rows(&candidates, &decisions, &Heads::new(), Utc::now());
+        assert!(rows.is_empty());
+        assert!(left_out.is_empty());
+        let (rows, _) = pr_rows(&BTreeMap::new(), &BTreeMap::new(), &Heads::new(), Utc::now());
+        assert!(rows.is_empty());
     }
 
     #[test]
