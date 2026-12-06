@@ -1,7 +1,9 @@
 {
   "fork": "recompithecus/abnuo",
-  "rebuilt": "2026-12-05T15:03:27.118772848Z",
-  "left_out": [],
+  "rebuilt": "2026-12-06T12:19:34.619934009Z",
+  "left_out": [
+    "local/monitor-only-dock: Left out: merge conflict"
+  ],
   "merged": [],
-  "cycle": "47533746533"
+  "cycle": "47648417793"
 }

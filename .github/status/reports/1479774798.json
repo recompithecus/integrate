@@ -1,7 +1,14 @@
 {
   "fork": "recompithecus/pavor",
-  "rebuilt": "2026-12-05T15:02:22.401958907Z",
-  "left_out": [],
+  "rebuilt": "2026-12-06T12:18:39.573976658Z",
+  "left_out": [
+    "pr/assists-d3: Left out: no matching upstream PR",
+    "pr/assists-d4: Left out: no matching upstream PR",
+    "local/screen-shape: Left out: merge conflict",
+    "local/screen-shape-a4: Left out: merge conflict",
+    "local/screen-shape-a5: Left out: merge conflict",
+    "local/screen-shape-a6: Left out: merge conflict"
+  ],
   "merged": [
     {
       "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/103",
@@ -56,5 +63,5 @@
       "at": "2026-12-05T02:23:05Z"
     }
   ],
-  "cycle": "47533746533"
+  "cycle": "47648417793"
 }
