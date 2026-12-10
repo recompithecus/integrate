@@ -1,7 +1,9 @@
 {
   "fork": "recompithecus/pavor",
-  "rebuilt": "2026-12-08T20:57:12.031463461Z",
-  "left_out": [],
+  "rebuilt": "2026-12-10T18:40:06.749966445Z",
+  "left_out": [
+    "pr/companion-hook-abi3: Left out: no matching upstream PR"
+  ],
   "merged": [
     {
       "url": "https://github.com/yozander2009-stack/Metroid-Dread-Recomp/pull/103",
@@ -56,5 +58,5 @@
       "at": "2026-12-05T02:23:05Z"
     }
   ],
-  "cycle": "48357206002"
+  "cycle": "48618621887"
 }
