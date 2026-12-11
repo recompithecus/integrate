@@ -34,33 +34,34 @@ Add the `fork-integration` topic to a public fork under an owner that the workfl
 
 <!-- AUTOGEN:STATUS START (scripts/update-readme writes this block) -->
 
-[Scan complete](https://github.com/recompithecus/integrate/actions/runs/48618621887) · 2026-12-10 18:41:54 UTC
+[Scan complete](https://github.com/recompithecus/integrate/actions/runs/48863150769) · 2026-12-11 19:57:35 UTC
 
 - **[recompithecus/abnuo](https://github.com/recompithecus/abnuo)**<br><sub>Rebuilt 2026-12-10 UTC · 1 left out</sub>
-- **[recompithecus/anhelitus](https://github.com/recompithecus/anhelitus)**<br><sub>Rebuilt 2026-12-10 UTC · 1 left out</sub>
+- **[recompithecus/anhelitus](https://github.com/recompithecus/anhelitus)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
 - **[recompithecus/aprica](https://github.com/recompithecus/aprica)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
-- **[recompithecus/artifex](https://github.com/recompithecus/artifex)**<br><sub>Rebuilt 2026-12-09 UTC · Nothing left out</sub>
+- **[recompithecus/artifex](https://github.com/recompithecus/artifex)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
 - **[recompithecus/avaritia](https://github.com/recompithecus/avaritia)**<br><sub>Rebuilt 2026-12-06 UTC · Nothing left out</sub>
-- **[recompithecus/colla](https://github.com/recompithecus/colla)**<br><sub>Rebuilt 2026-12-09 UTC · Nothing left out</sub>
+- **[recompithecus/colla](https://github.com/recompithecus/colla)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
 - **[recompithecus/dragoman](https://github.com/recompithecus/dragoman)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
-- **[recompithecus/evigilo](https://github.com/recompithecus/evigilo)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
-- **[recompithecus/exsul](https://github.com/recompithecus/exsul)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
-- **[recompithecus/ferrumen](https://github.com/recompithecus/ferrumen)**<br><sub>Rebuilt 2026-12-10 UTC · 2 left out</sub>
-- **[recompithecus/flavus](https://github.com/recompithecus/flavus)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
+- **[recompithecus/evigilo](https://github.com/recompithecus/evigilo)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
+- **[recompithecus/exsul](https://github.com/recompithecus/exsul)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
+- **[recompithecus/ferrumen](https://github.com/recompithecus/ferrumen)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
+- **[recompithecus/flavus](https://github.com/recompithecus/flavus)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
 - **[recompithecus/globulus](https://github.com/recompithecus/globulus)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
-- **[recompithecus/halitus](https://github.com/recompithecus/halitus)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
-- **[recompithecus/mirum](https://github.com/recompithecus/mirum)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
-- **[recompithecus/nitoryu](https://github.com/recompithecus/nitoryu)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
+- **[recompithecus/halitus](https://github.com/recompithecus/halitus)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
+- **[recompithecus/lampas](https://github.com/recompithecus/lampas)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
+- **[recompithecus/mirum](https://github.com/recompithecus/mirum)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
+- **[recompithecus/nitoryu](https://github.com/recompithecus/nitoryu)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
 - **[recompithecus/nutus](https://github.com/recompithecus/nutus)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
 - **[recompithecus/octet](https://github.com/recompithecus/octet)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
-- **[recompithecus/pavor](https://github.com/recompithecus/pavor)**<br><sub>Rebuilt 2026-12-10 UTC · 1 left out</sub>
+- **[recompithecus/pavor](https://github.com/recompithecus/pavor)**<br><sub>Rebuilt 2026-12-11 UTC · 1 left out</sub>
 - **[recompithecus/prudentia](https://github.com/recompithecus/prudentia)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
-- **[recompithecus/strix](https://github.com/recompithecus/strix)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
+- **[recompithecus/strix](https://github.com/recompithecus/strix)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
 - **[recompithecus/tabula](https://github.com/recompithecus/tabula)**<br><sub>Rebuilt 2026-12-09 UTC · Nothing left out</sub>
 - **[recompithecus/tessera](https://github.com/recompithecus/tessera)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
 - **[recompithecus/ultra](https://github.com/recompithecus/ultra)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
 - **[recompithecus/umbra](https://github.com/recompithecus/umbra)**<br><sub>Rebuilt 2026-12-09 UTC · Nothing left out</sub>
-- **[recompithecus/venatio](https://github.com/recompithecus/venatio)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
-- **[recompithecus/versipellis](https://github.com/recompithecus/versipellis)**<br><sub>Rebuilt 2026-12-05 UTC · Nothing left out</sub>
+- **[recompithecus/venatio](https://github.com/recompithecus/venatio)**<br><sub>Rebuilt 2026-12-11 UTC · Nothing left out</sub>
+- **[recompithecus/versipellis](https://github.com/recompithecus/versipellis)**<br><sub>Rebuilt 2026-12-10 UTC · Nothing left out</sub>
 
 <!-- AUTOGEN:STATUS END -->

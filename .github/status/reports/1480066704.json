@@ -1,7 +1,12 @@
 {
   "fork": "recompithecus/artifex",
-  "rebuilt": "2026-12-09T17:06:28.930012724Z",
+  "rebuilt": "2026-12-11T19:55:44.718579640Z",
   "left_out": [],
-  "merged": [],
-  "cycle": "48618621887"
+  "merged": [
+    {
+      "url": "https://github.com/smm2recomp/smm2recomp/pull/149",
+      "at": "2026-12-10T22:04:59Z"
+    }
+  ],
+  "cycle": "48863150769"
 }
