@@ -1,7 +1,12 @@
 {
   "fork": "recompithecus/exsul",
-  "rebuilt": "2026-12-11T19:56:40.676570244Z",
+  "rebuilt": "2026-12-12T18:40:50.074686681Z",
   "left_out": [],
-  "merged": [],
-  "cycle": "48863150769"
+  "merged": [
+    {
+      "url": "https://github.com/jmars125/xcx-recomp/pull/446",
+      "at": "2026-12-12T15:26:33Z"
+    }
+  ],
+  "cycle": "49011206033"
 }
