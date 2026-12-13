@@ -5,9 +5,8 @@
 <rect x="50" y="54" width="52" height="60" rx="5" fill="#cc8796" fill-opacity=".85"/>
 <rect x="55" y="62" width="42" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
 <path d="M90 54h12v12Z" fill="#161b22"/>
-<rect x="110" y="39" width="52" height="75" rx="5" fill="#cc8796" fill-opacity=".85"/>
+<rect x="110" y="39" width="52" height="75" rx="5" fill="#8db99a" fill-opacity=".85"/>
 <rect x="115" y="47" width="42" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
-<path d="M150 39h12v12Z" fill="#161b22"/>
 <rect x="170" y="38" width="46" height="76" rx="5" fill="#8db99a" fill-opacity=".85"/>
 <rect x="175" y="46" width="36" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
 <rect x="224" y="57" width="40" height="57" rx="5" fill="#8db99a" fill-opacity=".85"/>
