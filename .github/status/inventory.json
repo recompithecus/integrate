@@ -133,9 +133,9 @@
   },
   {
     "id": 1481112667,
-    "name": "abnuo",
+    "name": "denial",
     "owner": "recompithecus",
-    "repo": "recompithecus/abnuo"
+    "repo": "recompithecus/denial"
   },
   {
     "id": 1481112698,
@@ -160,5 +160,11 @@
     "name": "lampas",
     "owner": "recompithecus",
     "repo": "recompithecus/lampas"
+  },
+  {
+    "id": 1495874566,
+    "name": "arcanum",
+    "owner": "recompithecus",
+    "repo": "recompithecus/arcanum"
   }
 ]
