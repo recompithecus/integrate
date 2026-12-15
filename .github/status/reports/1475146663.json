@@ -1,7 +1,12 @@
 {
   "fork": "recompithecus/umbra",
-  "rebuilt": "2026-12-09T17:32:15.687681862Z",
+  "rebuilt": "2026-12-15T23:32:53.082009118Z",
   "left_out": [],
-  "merged": [],
-  "cycle": "49376544951"
+  "merged": [
+    {
+      "url": "https://github.com/AjncSystem/ShadowOfTheColossus-PC/pull/515",
+      "at": "2026-12-14T20:06:20Z"
+    }
+  ],
+  "cycle": "49674569568"
 }

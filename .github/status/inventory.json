@@ -166,5 +166,23 @@
     "name": "arcanum",
     "owner": "recompithecus",
     "repo": "recompithecus/arcanum"
+  },
+  {
+    "id": 1496958692,
+    "name": "reditus",
+    "owner": "recompithecus",
+    "repo": "recompithecus/reditus"
+  },
+  {
+    "id": 1497216322,
+    "name": "limen",
+    "owner": "recompithecus",
+    "repo": "recompithecus/limen"
+  },
+  {
+    "id": 1498464297,
+    "name": "ducat",
+    "owner": "recompithecus",
+    "repo": "recompithecus/ducat"
   }
 ]

@@ -1,6 +1,6 @@
 {
   "fork": "recompithecus/pavor",
-  "rebuilt": "2026-12-14T19:48:12.068833841Z",
+  "rebuilt": "2026-12-15T23:32:51.303114474Z",
   "left_out": [
     "pr/companion-hook-abi3: Left out: no matching upstream PR"
   ],
@@ -90,5 +90,5 @@
       "at": "2026-12-11T04:58:18Z"
     }
   ],
-  "cycle": "49376544951"
+  "cycle": "49674569568"
 }

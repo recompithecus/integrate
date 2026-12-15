@@ -1,9 +1,10 @@
 {
   "fork": "recompithecus/arcanum",
-  "rebuilt": "2026-12-14T19:49:11.998969062Z",
+  "rebuilt": "2026-12-15T23:33:43.608673190Z",
   "left_out": [
-    "pr/mem-readable-wrap: Left out: merge conflict"
+    "local/mem-readable-wrap: Left out: merge conflict",
+    "local/screen-shape: Left out: merge conflict"
   ],
   "merged": [],
-  "cycle": "49376544951"
+  "cycle": "49674569568"
 }
