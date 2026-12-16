@@ -1,15 +1,11 @@
 {
   "fork": "recompithecus/reditus",
-  "rebuilt": "2026-12-15T23:33:45.317901044Z",
+  "rebuilt": "2026-12-16T14:41:51.443315479Z",
   "left_out": [
+    "local/collectibles: Left out: merge conflict",
     "local/motion-interp-pre-split: Left out: merge conflict",
-    "local/qol-continue: Left out: merge conflict",
-    "local/qol-core: Left out: merge conflict",
-    "local/qol-retry: Left out: merge conflict",
-    "local/qol-save-toast: Left out: merge conflict",
-    "local/qol-skip-tally: Left out: merge conflict",
     "local/screen-shape: Left out: merge conflict"
   ],
   "merged": [],
-  "cycle": "49674569568"
+  "cycle": "49822293755"
 }
