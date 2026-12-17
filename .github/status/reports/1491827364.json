@@ -1,7 +1,11 @@
 {
   "fork": "recompithecus/lampas",
-  "rebuilt": "2026-12-10T22:47:24.635106891Z",
-  "left_out": [],
+  "rebuilt": "2026-12-17T10:15:15.739582444Z",
+  "left_out": [
+    "local/audio: Left out: merge conflict",
+    "local/companion-state: Left out: merge conflict",
+    "local/launch: Left out: merge conflict"
+  ],
   "merged": [],
-  "cycle": "49822293755"
+  "cycle": "50028846098"
 }
