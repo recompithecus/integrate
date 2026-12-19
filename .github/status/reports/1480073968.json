@@ -1,16 +1,12 @@
 {
   "fork": "recompithecus/anhelitus",
-  "rebuilt": "2026-12-18T09:56:00.993744144Z",
-  "left_out": [
-    "pr/unlocked-aspect: Left out: merge conflict",
-    "local/no-scope-bars: Left out: merge conflict",
-    "local/portrait-default-on: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-19T09:31:00.306530975Z",
+  "left_out": [],
   "merged": [
     {
       "url": "https://github.com/mamcjr/BOTWRecompAndroid/pull/714",
       "at": "2026-12-12T03:03:44Z"
     }
   ],
-  "cycle": "50270522275"
+  "cycle": "50470844450"
 }
