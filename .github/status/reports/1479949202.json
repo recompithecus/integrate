@@ -1,7 +1,14 @@
 {
   "fork": "recompithecus/aprica",
-  "rebuilt": "2026-12-05T15:02:32.131213327Z",
-  "left_out": [],
+  "rebuilt": "2026-12-20T09:38:13.334926568Z",
+  "left_out": [
+    "pr/startup-flags-fps-counter: Left out: merge conflict",
+    "pr/window-screen-format: Left out: merge conflict",
+    "local/continue-flag: Left out: merge conflict",
+    "local/hud-double: Left out: merge conflict",
+    "local/korri-launch-options: Left out: merge conflict",
+    "local/startup-flags-extended: Left out: merge conflict"
+  ],
   "merged": [],
-  "cycle": "50470844450"
+  "cycle": "50608463985"
 }
