@@ -220,5 +220,11 @@
     "name": "alveolus",
     "owner": "recompithecus",
     "repo": "recompithecus/alveolus"
+  },
+  {
+    "id": 1504533398,
+    "name": "speculum",
+    "owner": "recompithecus",
+    "repo": "recompithecus/speculum"
   }
 ]
