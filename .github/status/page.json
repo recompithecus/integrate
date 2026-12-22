@@ -1,19 +1,19 @@
 {
-  "run": "50785221037",
+  "run": "51035124311",
   "attempt": "1",
-  "checked": "2026-12-21T11:08:53Z",
+  "checked": "2026-12-22T10:45:28Z",
   "phase": "Scan complete",
   "central": "recompithecus/integrate",
   "forks": [
     {
       "repo": "recompithecus/umbra",
       "state": "ready",
-      "status": "Rebuilt 2026-12-16 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/mirum",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/octet",
@@ -28,7 +28,7 @@
     {
       "repo": "recompithecus/pavor",
       "state": "left-out",
-      "status": "Rebuilt 2026-12-21 UTC · 1 left out"
+      "status": "Rebuilt 2026-12-22 UTC · 1 left out"
     },
     {
       "repo": "recompithecus/halitus",
@@ -48,7 +48,7 @@
     {
       "repo": "recompithecus/aprica",
       "state": "ready",
-      "status": "Rebuilt 2026-12-20 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/tessera",
@@ -73,7 +73,7 @@
     {
       "repo": "recompithecus/evigilo",
       "state": "ready",
-      "status": "Rebuilt 2026-12-19 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/prudentia",
@@ -87,13 +87,13 @@
     },
     {
       "repo": "recompithecus/venatio",
-      "state": "left-out",
-      "status": "Rebuilt 2026-12-21 UTC · 1 left out"
+      "state": "ready",
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/strix",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/flavus",
@@ -108,22 +108,22 @@
     {
       "repo": "recompithecus/exsul",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/anhelitus",
-      "state": "ready",
-      "status": "Rebuilt 2026-12-19 UTC · Nothing left out"
+      "state": "left-out",
+      "status": "Rebuilt 2026-12-22 UTC · 3 left out"
     },
     {
       "repo": "recompithecus/denial",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/nutus",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/avaritia",
@@ -153,7 +153,7 @@
     {
       "repo": "recompithecus/limen",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/ducat",
@@ -168,17 +168,17 @@
     {
       "repo": "recompithecus/phonewave",
       "state": "ready",
-      "status": "Rebuilt 2026-12-21 UTC · Nothing left out"
+      "status": "Rebuilt 2026-12-22 UTC · Nothing left out"
     },
     {
       "repo": "recompithecus/perpetuum",
       "state": "left-out",
-      "status": "Rebuilt 2026-12-21 UTC · 1 left out"
+      "status": "Rebuilt 2026-12-22 UTC · 1 left out"
     },
     {
       "repo": "recompithecus/filum",
-      "state": "ready",
-      "status": "Rebuilt 2026-12-19 UTC · Nothing left out"
+      "state": "left-out",
+      "status": "Rebuilt 2026-12-22 UTC · 1 left out"
     },
     {
       "repo": "recompithecus/isohypsa",
@@ -192,8 +192,8 @@
     },
     {
       "repo": "recompithecus/speculum",
-      "state": "ready",
-      "status": "Rebuilt 2026-12-20 UTC · Nothing left out"
+      "state": "left-out",
+      "status": "Rebuilt 2026-12-22 UTC · 2 left out"
     }
   ]
 }
