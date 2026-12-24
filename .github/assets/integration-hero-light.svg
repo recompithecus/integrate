@@ -57,9 +57,8 @@
 <rect x="428" y="170" width="46" height="54" rx="5" fill="#a65c69" fill-opacity=".85"/>
 <rect x="433" y="178" width="36" height="4" rx="2" fill="#ffffff" fill-opacity=".55"/>
 <path d="M462 170h12v12Z" fill="#ffffff"/>
-<rect x="482" y="148" width="40" height="76" rx="5" fill="#a65c69" fill-opacity=".85"/>
+<rect x="482" y="148" width="40" height="76" rx="5" fill="#4f805a" fill-opacity=".85"/>
 <rect x="487" y="156" width="30" height="4" rx="2" fill="#ffffff" fill-opacity=".55"/>
-<path d="M510 148h12v12Z" fill="#ffffff"/>
 <rect x="530" y="149" width="52" height="75" rx="5" fill="#4f805a" fill-opacity=".85"/>
 <rect x="535" y="157" width="42" height="4" rx="2" fill="#ffffff" fill-opacity=".55"/>
 <rect x="590" y="150" width="46" height="74" rx="5" fill="#4f805a" fill-opacity=".85"/>

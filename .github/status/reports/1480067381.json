@@ -1,7 +1,12 @@
 {
   "fork": "recompithecus/flavus",
-  "rebuilt": "2026-12-10T21:37:01.935735351Z",
+  "rebuilt": "2026-12-24T10:46:57.404033509Z",
   "left_out": [],
-  "merged": [],
-  "cycle": "51310469085"
+  "merged": [
+    {
+      "url": "https://github.com/YesterMester/TheSimpsonsGameRecomp/pull/71",
+      "at": "2026-12-24T04:18:47Z"
+    }
+  ],
+  "cycle": "51568363355"
 }

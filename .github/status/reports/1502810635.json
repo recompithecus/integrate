@@ -1,9 +1,7 @@
 {
   "fork": "recompithecus/perpetuum",
-  "rebuilt": "2026-12-23T10:36:39.464227090Z",
-  "left_out": [
-    "local/nx809j-case-thermal: Left out: merge conflict"
-  ],
+  "rebuilt": "2026-12-23T20:10:23.707629222Z",
+  "left_out": [],
   "merged": [],
-  "cycle": "51310469085"
+  "cycle": "51568363355"
 }
