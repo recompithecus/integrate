@@ -50,8 +50,9 @@
 <rect x="253" y="176" width="24" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
 <rect x="290" y="153" width="34" height="71" rx="5" fill="#8db99a" fill-opacity=".85"/>
 <rect x="295" y="161" width="24" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
-<rect x="332" y="172" width="40" height="52" rx="5" fill="#8db99a" fill-opacity=".85"/>
+<rect x="332" y="172" width="40" height="52" rx="5" fill="#cc8796" fill-opacity=".85"/>
 <rect x="337" y="180" width="30" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
+<path d="M360 172h12v12Z" fill="#161b22"/>
 <rect x="380" y="154" width="40" height="70" rx="5" fill="#8db99a" fill-opacity=".85"/>
 <rect x="385" y="162" width="30" height="4" rx="2" fill="#161b22" fill-opacity=".55"/>
 <rect x="428" y="170" width="46" height="54" rx="5" fill="#cc8796" fill-opacity=".85"/>

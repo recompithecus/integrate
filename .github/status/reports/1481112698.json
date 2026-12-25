@@ -1,7 +1,9 @@
 {
   "fork": "recompithecus/nutus",
-  "rebuilt": "2026-12-23T23:40:00.925766760Z",
-  "left_out": [],
+  "rebuilt": "2026-12-25T10:55:39.406988035Z",
+  "left_out": [
+    "local/plugin-page-route: Left out: merge conflict"
+  ],
   "merged": [],
-  "cycle": "51568363355"
+  "cycle": "51773548635"
 }
