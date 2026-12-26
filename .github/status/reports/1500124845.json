@@ -1,10 +1,11 @@
 {
   "fork": "recompithecus/fenestra",
-  "rebuilt": "2026-12-24T02:33:29.977937210Z",
+  "rebuilt": "2026-12-26T10:27:15.315477821Z",
   "left_out": [
     "local/external-texture: Left out: merge conflict",
-    "local/touch-pinch: Left out: merge conflict"
+    "local/touch-pinch: Left out: merge conflict",
+    "local/touch-turn: Left out: merge conflict"
   ],
   "merged": [],
-  "cycle": "51773548635"
+  "cycle": "51934279308"
 }
